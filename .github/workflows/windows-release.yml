@@ -1,0 +1,110 @@
+name: Windows release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without a v prefix (for example 0.1.0-preview.4)
+        required: true
+        type: string
+      sign_installer:
+        description: Submit the installer to SignPath for manual approval
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build Windows packages
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Version $env:RELEASE_VERSION
+
+      - name: Check installer metadata
+        shell: pwsh
+        run: |
+          $setup = Get-Item -LiteralPath "artifacts/release/$env:RELEASE_VERSION/Zapline-win-Setup.exe"
+          if ($setup.VersionInfo.ProductName -ne 'Zapline' -or
+              $setup.VersionInfo.ProductVersion -ne $env:RELEASE_VERSION) {
+            throw 'The installer product name or version does not match the signing policy.'
+          }
+
+      - name: Upload the unsigned installer
+        id: unsigned-installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zapline-${{ inputs.version }}-setup-unsigned
+          path: artifacts/release/${{ inputs.version }}/Zapline-win-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload the portable ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zapline-${{ inputs.version }}-portable-unsigned
+          path: artifacts/release/${{ inputs.version }}/Zapline-win-Portable.zip
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Submit Setup EXE for signing
+        if: inputs.sign_installer
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_RELEASE_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(inputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: artifacts/signed
+
+      - name: Verify the signed installer and write download checksums
+        if: inputs.sign_installer
+        shell: pwsh
+        run: |
+          $setup = Get-Item -LiteralPath 'artifacts/signed/Zapline-win-Setup.exe'
+          $signature = Get-AuthenticodeSignature -LiteralPath $setup.FullName
+          if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+            throw "Installer signature is invalid or missing a timestamp: $($signature.Status)"
+          }
+          if ($setup.VersionInfo.ProductName -ne 'Zapline' -or
+              $setup.VersionInfo.ProductVersion -ne $env:RELEASE_VERSION) {
+            throw 'Signed installer metadata does not match the requested release.'
+          }
+          $portable = "artifacts/release/$env:RELEASE_VERSION/Zapline-win-Portable.zip"
+          Copy-Item -LiteralPath $portable -Destination 'artifacts/signed'
+          Get-FileHash -LiteralPath $setup.FullName, 'artifacts/signed/Zapline-win-Portable.zip' -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path -Leaf $_.Path)" } |
+            Set-Content -LiteralPath 'artifacts/signed/SHA256SUMS.txt' -Encoding ascii
+          Write-Host "Installer signer: $($signature.SignerCertificate.Subject)"
+
+      - name: Upload verified release files
+        if: inputs.sign_installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zapline-${{ inputs.version }}-signed-setup-and-portable
+          path: |
+            artifacts/signed/Zapline-win-Setup.exe
+            artifacts/signed/Zapline-win-Portable.zip
+            artifacts/signed/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0

@@ -56,3 +56,5 @@ If you develop in WSL, `scripts/win.sh` mirrors the checkout to `C:\dev\zapline`
 ## License
 
 Zapline is licensed under [GPL-3.0-or-later](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for what the Windows package includes and where the playback downloads come from.
+
+[Code signing policy](docs/code-signing.md)
