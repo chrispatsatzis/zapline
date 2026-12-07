@@ -2,35 +2,47 @@
   <img src="docs/images/zapline-banner.webp" width="100%" alt="Zapline">
 </h1>
 
-<p align="center">An IPTV player for Windows.</p>
+<p align="center">Watch live TV and browse your own IPTV library on Windows.</p>
 
 <p align="center">
-  <a href="https://github.com/chrispatsatzis/zapline/releases/latest/download/Zapline-win-Setup.exe"><strong>Download for Windows</strong></a>
-  · <a href="https://github.com/chrispatsatzis/zapline/releases/latest/download/Zapline-win-Portable.zip">Portable ZIP</a>
+  <a href="https://github.com/chrispatsatzis/zapline/releases/latest/download/Zapline-win-Setup.exe"><img src="docs/images/download-windows.png" width="184" height="44" alt="Download the Windows installer"></a>
+  <a href="https://github.com/chrispatsatzis/zapline/releases/latest/download/Zapline-win-Portable.zip"><img src="docs/images/download-portable.png" width="140" height="44" alt="Download the portable ZIP"></a>
+</p>
+<p align="center">
+  Windows x64 · <a href="https://github.com/chrispatsatzis/zapline/releases/latest">Release notes</a>
   · <a href="#build-from-source">Build from source</a>
 </p>
 
-![Zapline Live TV showing a channel list, a video preview, and programme details](docs/images/live.webp)
+[![Zapline Live TV showing a channel list, a video preview, and programme details](docs/images/live.webp)](docs/images/live.webp)
 
-## Watching TV
+Pick a channel to see it play beside the list, then go fullscreen when you find something worth watching. Save your favorites and hide the categories you rarely use. For movies and series from an Xtream source, Zapline remembers where you stopped.
 
-Pick a channel to preview it beside the list, then go fullscreen when you find something to watch. Add an XMLTV guide to see what's on now and what's coming up.
-
-Search works across channels, movies, and series. You can save favorites, hide categories you rarely use, and resume movies or episodes from an Xtream library where you left off.
-
-<details>
-  <summary>See the programme guide</summary>
-  <br>
-  <img src="docs/images/guide.webp" alt="Zapline programme guide showing channels and a timeline">
-</details>
+<table>
+  <thead>
+    <tr>
+      <th width="50%">Programme guide</th>
+      <th width="50%">Search your library</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href="docs/images/guide.webp"><img src="docs/images/guide.webp" alt="Zapline programme guide with channel rows and a timeline"></a></td>
+      <td><a href="docs/images/search.webp"><img src="docs/images/search.webp" alt="Zapline search results displayed over the Live TV screen"></a></td>
+    </tr>
+    <tr>
+      <td>Add an XMLTV feed to see what's on now and later.</td>
+      <td>Press <kbd>Ctrl</kbd>+<kbd>F</kbd> to find channels, movies, and series from one box.</td>
+    </tr>
+  </tbody>
+</table>
 
 ## Get started
 
-Zapline runs on Windows x64. Get **Zapline-win-Setup.exe** from [Releases](https://github.com/chrispatsatzis/zapline/releases), or extract **Zapline-win-Portable.zip** and open **Zapline.exe**.
+1. Run the installer, or extract the portable ZIP to a writable folder and open `Zapline.exe`.
+2. On first launch, approve the playback engine download. This step needs an internet connection.
+3. Open an M3U file, paste a playlist URL, or sign in to your Xtream provider. If your provider gave you a separate XMLTV guide URL, add it in Settings.
 
-The first time you open Zapline, it asks before downloading the playback engine from its upstream publishers. You’ll need an internet connection and a writable Zapline folder.
-
-On first launch, open an M3U file, paste a playlist URL, or sign in to your Xtream provider. If your provider gave you a separate guide URL, add it in Settings. Zapline uses your own sources. The screenshots use demo channels.
+Zapline plays media from sources you supply. The screenshots use a demo playlist.
 
 ## Build from source
 
