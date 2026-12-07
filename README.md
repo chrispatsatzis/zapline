@@ -42,7 +42,7 @@ Pick a channel to see it play beside the list, then go fullscreen when you find 
 2. On first launch, approve the playback engine download. This step needs an internet connection.
 3. Open an M3U file, paste a playlist URL, or sign in to your Xtream provider. If your provider gave you a separate XMLTV guide URL, add it in Settings.
 
-Zapline plays media from sources you supply. The screenshots use a demo playlist.
+**Usage.** Zapline is a player. It includes no channels, playlists, or subscriptions. Use it with streams you’re authorized to watch. The screenshots use a demo playlist.
 
 ## Build from source
 
