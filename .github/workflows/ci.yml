@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch libmpv and the Vulkan loader
+        shell: pwsh
+        run: ./scripts/fetch-libmpv.ps1
+      - name: Build
+        run: dotnet build Zapline.slnx -c Release
+      - name: Test
+        run: dotnet test Zapline.slnx -c Release --no-build

@@ -1,0 +1,88 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Spec §6.1 "Midnight". Text ratios are listed as Base / SurfaceCard / Selection / SelectionHover (computed, WCAG relative luminance);
+       all are at least 4.5:1 (AA) on every surface the text sits on, including selected rows. -->
+  <Color x:Key="SurfaceBaseColor">#0F1115</Color>
+  <Color x:Key="SurfaceRailColor">#0A0B0E</Color>
+  <Color x:Key="SurfacePaneColor">#13161B</Color>
+  <Color x:Key="SurfaceRaisedColor">#1A1D24</Color>
+  <Color x:Key="SurfaceCardColor">#20242C</Color>
+  <Color x:Key="DividerColor">#1D2027</Color>
+  <Color x:Key="StrokeColor">#2A2F38</Color>
+  <Color x:Key="HoverColor">#171B22</Color>
+  <Color x:Key="PressedColor">#141820</Color>
+  <Color x:Key="SelectionColor">#1B2B4D</Color>
+  <Color x:Key="SelectionHoverColor">#20335A</Color>
+  <Color x:Key="AccentColor">#4C8DFF</Color>
+  <Color x:Key="AccentSubtleColor">#264C8DFF</Color>
+  <Color x:Key="LiveBadgeColor">#C9353A</Color>
+  <Color x:Key="FavoriteColor">#F5B83D</Color>
+  <Color x:Key="DangerColor">#FF6B6B</Color>
+  <Color x:Key="SuccessColor">#3DD68C</Color>
+  <Color x:Key="TextPrimaryColor">#E6E9EF</Color>   <!-- 15.5 / 12.8 / 11.5 / 10.3 -->
+  <Color x:Key="TextSecondaryColor">#AAB2C3</Color> <!-- 8.9 / 7.3 / 6.6 / 5.9 -->
+  <Color x:Key="TextLabelColor">#9EA7B9</Color>     <!-- 7.8 / 6.4 / 5.8 / 5.2 -->
+  <Color x:Key="TextMutedColor">#959EB0</Color>     <!-- 7.0 / 5.8 / 5.2 / 4.6, never below 12 px -->
+  <Color x:Key="OverlayColor">#E00A0B0E</Color>
+  <Color x:Key="ScrimColor">#99000000</Color>
+  <Color x:Key="SkeletonColor">#232731</Color>
+
+  <SolidColorBrush x:Key="SurfaceBaseBrush" Color="{StaticResource SurfaceBaseColor}" />
+  <SolidColorBrush x:Key="SurfaceRailBrush" Color="{StaticResource SurfaceRailColor}" />
+  <SolidColorBrush x:Key="SurfacePaneBrush" Color="{StaticResource SurfacePaneColor}" />
+  <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="{StaticResource SurfaceRaisedColor}" />
+  <SolidColorBrush x:Key="SurfaceCardBrush" Color="{StaticResource SurfaceCardColor}" />
+  <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" />
+  <SolidColorBrush x:Key="StrokeBrush" Color="{StaticResource StrokeColor}" />
+  <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
+  <SolidColorBrush x:Key="PressedBrush" Color="{StaticResource PressedColor}" />
+  <SolidColorBrush x:Key="SelectionBrush" Color="{StaticResource SelectionColor}" />
+  <SolidColorBrush x:Key="SelectionHoverBrush" Color="{StaticResource SelectionHoverColor}" />
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="AccentSubtleBrush" Color="{StaticResource AccentSubtleColor}" />
+  <SolidColorBrush x:Key="LiveBadgeBrush" Color="{StaticResource LiveBadgeColor}" />
+  <SolidColorBrush x:Key="FavoriteBrush" Color="{StaticResource FavoriteColor}" />
+  <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
+  <SolidColorBrush x:Key="TextLabelBrush" Color="{StaticResource TextLabelColor}" />
+  <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}" />
+  <SolidColorBrush x:Key="OverlayBrush" Color="{StaticResource OverlayColor}" />
+  <SolidColorBrush x:Key="ScrimBrush" Color="{StaticResource ScrimColor}" />
+  <SolidColorBrush x:Key="SkeletonBrush" Color="{StaticResource SkeletonColor}" />
+
+  <!-- Segoe UI Variable is Windows 11 only; Segoe UI covers Windows 10. Display for headings, Text for body. -->
+  <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+  <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+  <!-- Segoe Fluent Icons ships with Windows 11; Segoe MDL2 Assets (same code points for the glyphs we use) on 10. -->
+  <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+  <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+
+  <CornerRadius x:Key="RadiusSmall">4</CornerRadius>
+  <CornerRadius x:Key="RadiusMedium">6</CornerRadius>
+  <CornerRadius x:Key="RadiusLarge">8</CornerRadius>
+
+  <!-- The accent itself (and its hover/pressed shades) comes from the FluentTheme palette in App.axaml.
+       Text and glyphs on accent fills are near-black: #0A0B0E on #4C8DFF is 6.15:1 (white would be 3.2:1). -->
+  <Color x:Key="OnAccentColor">#0A0B0E</Color>
+  <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}" />
+  <StaticResource x:Key="AccentButtonForeground" ResourceKey="OnAccentBrush" />
+  <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="OnAccentBrush" />
+  <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="OnAccentBrush" />
+  <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="OnAccentBrush" />
+  <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="OnAccentBrush" />
+  <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="OnAccentBrush" />
+
+  <!-- Fluent control fills tuned to Midnight (text boxes, buttons, flyouts). -->
+  <StaticResource x:Key="TextControlBackground" ResourceKey="SurfaceRaisedBrush" />
+  <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SurfaceCardBrush" />
+  <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SurfaceBaseBrush" />
+  <StaticResource x:Key="TextControlBorderBrush" ResourceKey="StrokeBrush" />
+  <StaticResource x:Key="ButtonBackground" ResourceKey="SurfaceCardBrush" />
+  <StaticResource x:Key="ButtonBorderBrush" ResourceKey="StrokeBrush" />
+  <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="SurfaceRaisedBrush" />
+  <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="SurfaceRaisedBrush" />
+  <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+</ResourceDictionary>

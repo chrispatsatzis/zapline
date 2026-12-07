@@ -1,0 +1,62 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/5028-1796362716/content/layout.html"
+        ],
+        "createdAt": "2026-12-04T05:41:13.442Z",
+        "reason": "Claude decided: miniature wireframe thumbnails in a brainstorm mockup, intentionally scaled down; not shipped UI"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/5028-1796362716/content/layout.html"
+        ],
+        "createdAt": "2026-12-04T05:41:20.130Z",
+        "reason": "Claude decided: miniature wireframe thumbnails in a brainstorm mockup, intentionally scaled down; not shipped UI"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/5028-1796362716/content/layout.html"
+        ],
+        "createdAt": "2026-12-04T05:41:20.140Z",
+        "reason": "Claude decided: miniature wireframe thumbnails in a brainstorm mockup, intentionally scaled down; not shipped UI"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/5028-1796362716/content/layout-v2.html"
+        ],
+        "createdAt": "2026-12-04T05:42:30.818Z",
+        "reason": "Claude decided: miniature wireframe thumbnails in a brainstorm mockup; not shipped UI"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/5028-1796362716/content/layout-v2.html"
+        ],
+        "createdAt": "2026-12-04T05:42:30.826Z",
+        "reason": "Claude decided: miniature wireframe thumbnails in a brainstorm mockup; not shipped UI"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/5028-1796362716/content/layout-v2.html"
+        ],
+        "createdAt": "2026-12-04T05:42:30.835Z",
+        "reason": "Claude decided: miniature wireframe thumbnails in a brainstorm mockup; not shipped UI"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Zapline.App/Zapline.App.csproj" />
+    <Project Path="src/Zapline.Core/Zapline.Core.csproj" />
+    <Project Path="src/Zapline.Player/Zapline.Player.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Zapline.App.Tests/Zapline.App.Tests.csproj" />
+    <Project Path="tests/Zapline.Core.Tests/Zapline.Core.Tests.csproj" />
+    <Project Path="tests/Zapline.Player.Tests/Zapline.Player.Tests.csproj" />
+  </Folder>
+</Solution>

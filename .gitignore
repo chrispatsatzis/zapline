@@ -1,0 +1,9 @@
+bin/
+obj/
+artifacts/
+TestResults/
+.vs/
+*.user
+lib/win-x64/
+.superpowers/
+.impeccable/hook.cache.json

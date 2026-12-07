@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:c="using:Zapline.App.Controls"
+             x:Class="Zapline.App.Views.SearchOverlay"
+             x:DataType="vm:ShellViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.srow">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.srow:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource HoverBrush}" /></Style>
+    <Style Selector="Button.srow.sel /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource SelectionBrush}" /></Style>
+  </UserControl.Styles>
+
+  <!-- Light dismiss: a press outside the card closes the search. -->
+  <Border x:Name="Backdrop" Background="#66000000" PointerPressed="OnBackdropPressed">
+    <Border x:Name="Card" Width="720" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,80,0,0"
+            Background="{StaticResource SurfaceCardBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="12"
+            BoxShadow="0 16 48 0 #99000000" PointerPressed="OnCardPressed" KeyboardNavigation.TabNavigation="Cycle">
+      <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="12">
+        <Grid>
+          <TextBox x:Name="SearchBox" Classes="search" MinHeight="44" FontSize="15" Padding="40,10,36,10"
+                   Text="{Binding Search.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, FallbackValue=''}"
+                   PlaceholderText="Search channels, movies and series" AutomationProperties.Name="Search" KeyDown="OnBoxKeyDown" />
+          <TextBlock Classes="icon" Text="{StaticResource IconSearch}" Foreground="{StaticResource TextLabelBrush}" IsHitTestVisible="False"
+                     HorizontalAlignment="Left" Margin="14,0,0,0" />
+          <Button x:Name="ClearButton" Classes="icon" Content="{StaticResource IconClose}" HorizontalAlignment="Right" Margin="0,0,6,0" Focusable="False"
+                  Click="OnClearClick" AutomationProperties.Name="Clear search"
+                  IsVisible="{Binding Search.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+        </Grid>
+        <ProgressBar Grid.Row="1" Classes="thin" IsIndeterminate="True" Margin="0,4,0,0" Height="2"
+                     IsVisible="{Binding Search.IsSearching, FallbackValue=False}" />
+        <StackPanel Grid.Row="2" Spacing="4" Margin="0,8,0,0">
+          <TextBlock x:Name="HintText" Classes="secondary" HorizontalAlignment="Center" Margin="0,16"
+                     Text="{Binding Search.Hint}" IsVisible="{Binding Search.Hint, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+          <TextBlock x:Name="IndexStatus" Classes="caption" HorizontalAlignment="Center"
+                     Text="Search index is being prepared — results may be slower"
+                     IsVisible="{Binding !Search.UsedIndex, FallbackValue=False}" />
+        </StackPanel>
+        <ScrollViewer x:Name="ResultsScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Search.Groups}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:SearchGroupItem">
+                <StackPanel Margin="0,6,0,0">
+                  <Grid ColumnDefinitions="*,Auto" Margin="12,4">
+                    <TextBlock Classes="overline" Text="{Binding Header}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="ghost" Content="Show all" Padding="8,2" FontSize="12" Focusable="False"
+                            IsVisible="{Binding HasMore}" Click="OnShowAllClick" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:SearchRow">
+                        <Button Classes="srow" Classes.sel="{Binding IsSelected}" Click="OnRowClick" AutomationProperties.Name="{Binding Name}">
+                          <Grid ColumnDefinitions="Auto,44,*" Height="40">
+                            <c:ChannelLogo Width="32" Height="32" Url="{Binding Image}" Title="{Binding Name}" IsVisible="{Binding IsLive}" />
+                            <c:PosterImage Width="24" Height="36" Size="Thumb" Url="{Binding Image}" Title="{Binding Name}" IsVisible="{Binding !IsLive}" />
+                            <TextBlock Grid.Column="1" Classes="number" Text="{Binding NumberText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <Grid Grid.Column="2" ColumnDefinitions="*,Auto">
+                              <TextBlock Classes="body" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="240" />
+                            </Grid>
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Border>
+</UserControl>

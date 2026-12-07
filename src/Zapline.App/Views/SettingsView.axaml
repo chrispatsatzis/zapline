@@ -1,0 +1,277 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:v="using:Zapline.App.Views"
+             x:Class="Zapline.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <Grid ColumnDefinitions="200,*" Background="{StaticResource SurfacePaneBrush}">
+    <!-- Section index -->
+    <StackPanel Margin="16,18,8,0" Spacing="10">
+      <TextBlock Text="Settings" Classes="title" Margin="8,0,0,0" />
+      <ListBox x:Name="SectionIndex" Classes="rows" AutomationProperties.Name="Settings sections" SelectionChanged="OnSectionSelected">
+        <ListBoxItem Content="Sources" AutomationProperties.Name="Sources" />
+        <ListBoxItem Content="Playback" AutomationProperties.Name="Playback" />
+        <ListBoxItem Content="Guide" AutomationProperties.Name="Guide" />
+        <ListBoxItem Content="Library" AutomationProperties.Name="Library" />
+        <ListBoxItem Content="About" AutomationProperties.Name="About" />
+      </ListBox>
+    </StackPanel>
+
+    <ScrollViewer x:Name="SectionScroller" Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="SectionPanel" MaxWidth="760" Margin="16,18,24,32" Spacing="16" HorizontalAlignment="Stretch">
+
+        <!-- Sources -->
+        <Border x:Name="SourcesCard" Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Sources" Classes="title" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Message}"
+                       IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource DangerBrush}" />
+            <ProgressBar IsIndeterminate="True" Classes="thin" IsVisible="{Binding IsLoading}" />
+            <ItemsControl x:Name="SourceList" ItemsSource="{Binding Sources}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:SourceItem">
+                  <Border Background="{StaticResource SurfaceBaseBrush}" CornerRadius="8" Padding="14,12">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Name}" Classes="body" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border Classes="pill" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
+                              <TextBlock Text="In use" Classes="caption" Foreground="{StaticResource AccentBrush}" />
+                            </Border>
+                          </StackPanel>
+                          <TextBlock Classes="secondary" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding KindText}" /><Run Text=" · " /><Run Text="{Binding AddressText}" />
+                          </TextBlock>
+                          <TextBlock Text="{Binding LastSyncText}" Classes="caption" />
+                          <TextBlock Text="{Binding LastResultText}" Classes="caption" TextWrapping="Wrap"
+                                     IsVisible="{Binding LastResultText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top"
+                                    IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}">
+                          <Button Classes="ghost" Content="Refresh now" Command="{Binding RefreshCommand}" IsVisible="{Binding CanRefresh}"
+                                  IsEnabled="{Binding !$parent[UserControl].((vm:SettingsViewModel)DataContext).Guide.IsSyncing}"
+                                  AutomationProperties.Name="Refresh now" />
+                          <Button Classes="ghost" Content="Switch to" Command="{Binding SwitchToCommand}" IsVisible="{Binding CanSwitch}"
+                                  AutomationProperties.Name="Switch to this source" />
+                          <Button Classes="ghost" Content="Check account" Command="{Binding CheckAccountCommand}" IsVisible="{Binding CanCheckAccount}"
+                                  AutomationProperties.Name="Check account" />
+                          <Button Classes="ghost" Content="Edit" Command="{Binding EditCommand}" AutomationProperties.Name="Edit source" />
+                          <Button Classes="ghost danger" Content="Delete" AutomationProperties.Name="Delete source">
+                            <Button.Flyout>
+                              <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Spacing="12" MaxWidth="320">
+                                  <TextBlock Classes="body" TextWrapping="Wrap">
+                                    <Run Text="Delete &quot;" /><Run Text="{Binding Name}" /><Run Text="&quot;? Its channels, guide, favorites and progress on this PC are removed." />
+                                  </TextBlock>
+                                  <Button Classes="ghost danger" Content="Delete" HorizontalAlignment="Right" Command="{Binding DeleteCommand}"
+                                          AutomationProperties.Name="Confirm delete" />
+                                </StackPanel>
+                              </Flyout>
+                            </Button.Flyout>
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+
+                      <ProgressBar IsIndeterminate="True" Classes="thin" IsVisible="{Binding IsCheckingAccount}" />
+                      <TextBlock Text="{Binding AccountError}" Classes="body" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}"
+                                 IsVisible="{Binding AccountError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                      <!-- Account card (D11): no username, no password -->
+                      <ContentControl x:Name="AccountCard" Content="{Binding Account}">
+                        <ContentControl.ContentTemplate>
+                          <DataTemplate DataType="vm:AccountInfo">
+                            <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                              <TextBlock Text="Status" Classes="caption" />
+                              <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="body" />
+                              <TextBlock Grid.Row="1" Text="Expires" Classes="caption" />
+                              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Expires}" Classes="body" />
+                              <TextBlock Grid.Row="2" Text="Connections" Classes="caption" />
+                              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Connections}" Classes="body" />
+                              <TextBlock Grid.Row="3" Text="Trial" Classes="caption" />
+                              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Trial}" Classes="body" />
+                              <TextBlock Grid.Row="4" Text="Formats" Classes="caption" />
+                              <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Formats}" Classes="body" />
+                            </Grid>
+                          </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                      </ContentControl>
+
+                      <!-- Inline editor (D11: secret boxes start empty; empty keeps the stored value) -->
+                      <ContentControl x:Name="EditorHost" Content="{Binding Editor}">
+                        <ContentControl.ContentTemplate>
+                          <DataTemplate DataType="vm:SourceEditorViewModel">
+                            <StackPanel Spacing="12">
+                              <StackPanel>
+                                <TextBlock Text="Name" Classes="label" />
+                                <TextBox Classes="field" Text="{Binding Name}" AutomationProperties.Name="Source name" />
+                              </StackPanel>
+                              <StackPanel IsVisible="{Binding IsXtream}" Spacing="12">
+                                <StackPanel>
+                                  <TextBlock Text="Server URL" Classes="label" />
+                                  <TextBox Classes="field" Text="{Binding Server}" PlaceholderText="http://example.com:8080" AutomationProperties.Name="Server URL" />
+                                </StackPanel>
+                                <Grid ColumnDefinitions="*,12,*">
+                                  <StackPanel>
+                                    <TextBlock Text="Username" Classes="label" />
+                                    <TextBox Classes="field" Text="{Binding Username}" PlaceholderText="Unchanged" AutomationProperties.Name="Username" />
+                                  </StackPanel>
+                                  <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Password" Classes="label" />
+                                    <TextBox Classes="field revealPasswordButton" PasswordChar="•" Text="{Binding Password}" PlaceholderText="Unchanged"
+                                             AutomationProperties.Name="Password" />
+                                  </StackPanel>
+                                </Grid>
+                              </StackPanel>
+                              <StackPanel IsVisible="{Binding IsM3uUrl}">
+                                <TextBlock Text="Playlist link" Classes="label" />
+                                <TextBox Classes="field revealPasswordButton" PasswordChar="•" Text="{Binding M3uUrl}" PlaceholderText="Unchanged"
+                                         AutomationProperties.Name="Playlist link" />
+                              </StackPanel>
+                              <StackPanel IsVisible="{Binding IsM3uFile}">
+                                <TextBlock Text="Playlist file" Classes="label" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                  <TextBox Classes="field" Text="{Binding M3uFilePath}" AutomationProperties.Name="Playlist file" />
+                                  <Button Grid.Column="1" Classes="ghost" Margin="8,0,0,0" Content="Browse…" Click="OnBrowseFile" AutomationProperties.Name="Browse for a playlist file" />
+                                </Grid>
+                              </StackPanel>
+                              <StackPanel>
+                                <TextBlock Text="User-agent" Classes="label" />
+                                <TextBox Classes="field" Text="{Binding UserAgent}" AutomationProperties.Name="User-agent" />
+                              </StackPanel>
+                              <Grid ColumnDefinitions="*,12,*">
+                                <StackPanel IsVisible="{Binding IsXtream}">
+                                  <TextBlock Text="Live format" Classes="label" />
+                                  <ComboBox SelectedIndex="{Binding LiveFormatIndex}" MinWidth="140" AutomationProperties.Name="Live format">
+                                    <ComboBoxItem Content="TS" />
+                                    <ComboBoxItem Content="HLS" />
+                                  </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                  <TextBlock Text="Refresh every" Classes="label" />
+                                  <ComboBox ItemsSource="{x:Static vm:SourceEditorViewModel.RefreshChoices}" SelectedItem="{Binding RefreshHours}" MinWidth="140"
+                                            AutomationProperties.Name="Refresh every">
+                                    <ComboBox.ItemTemplate>
+                                      <DataTemplate x:DataType="x:Int32"><TextBlock Text="{Binding StringFormat='{}{0} h'}" /></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                  </ComboBox>
+                                </StackPanel>
+                              </Grid>
+                              <TextBlock Text="{Binding Error}" Classes="body" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}"
+                                         IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Classes="ghost" Content="Cancel" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel editing" />
+                                <Button Classes="accent" Content="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" AutomationProperties.Name="Save source" />
+                              </StackPanel>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                      </ContentControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="ghost" HorizontalAlignment="Left" Command="{Binding Guide.AddSourceCommand}" AutomationProperties.Name="Add a source">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="icon" Text="{StaticResource IconAdd}" />
+                <TextBlock Text="Add a source" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <!-- Playback (D10: applies at the next start) -->
+        <Border x:Name="PlaybackCard" Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Playback" Classes="title" />
+            <ToggleSwitch Content="Hardware decoding" IsChecked="{Binding HardwareDecoding}" AutomationProperties.Name="Hardware decoding" />
+            <StackPanel Spacing="4">
+              <TextBlock Text="Network buffer (MB)" Classes="label" />
+              <NumericUpDown Minimum="16" Maximum="512" Increment="16" FormatString="0" Value="{Binding BufferMegabytes}" HorizontalAlignment="Left"
+                             MinWidth="160" AutomationProperties.Name="Network buffer in megabytes" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Default user-agent for new sources" Classes="label" />
+              <TextBox Classes="field" Text="{Binding DefaultUserAgent}" PlaceholderText="Zapline/0.2" AutomationProperties.Name="Default user-agent" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Live format for new Xtream sources" Classes="label" />
+              <ComboBox SelectedIndex="{Binding DefaultLiveFormatIndex}" MinWidth="160" AutomationProperties.Name="Default live format">
+                <ComboBoxItem Content="Automatic" />
+                <ComboBoxItem Content="TS" />
+                <ComboBoxItem Content="HLS" />
+              </ComboBox>
+            </StackPanel>
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding PlaybackNote}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Guide: the same panel as the Guide page's ⋯ menu -->
+        <Border x:Name="GuideCard" Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Guide" Classes="title" />
+            <v:GuideSettingsPanel DataContext="{Binding Guide}" MaxWidth="420" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+
+        <!-- Library -->
+        <Border x:Name="LibraryCard" Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Library" Classes="title" />
+            <TextBlock Text="Hidden categories" Classes="label" />
+            <TextBlock Text="None hidden" Classes="secondary" IsVisible="{Binding !HiddenCategories.Count}" />
+            <ItemsControl x:Name="HiddenList" ItemsSource="{Binding HiddenCategories}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:HiddenCategoryItem">
+                  <Grid ColumnDefinitions="90,*,Auto" Margin="0,2">
+                    <TextBlock Text="{Binding KindText}" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="body" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="2" Classes="ghost" Content="Unhide" AutomationProperties.Name="Unhide category"
+                            Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).UnhideCommand}" CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Classes="ghost" Content="Clear image cache" Command="{Binding ClearImageCacheCommand}" AutomationProperties.Name="Clear image cache" />
+              <TextBlock Text="{Binding CacheText}" Classes="caption" VerticalAlignment="Center"
+                         IsVisible="{Binding CacheText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- About -->
+        <Border x:Name="AboutCard" Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="About" Classes="title" />
+            <TextBlock Classes="body"><Run Text="Zapline " /><Run Text="{Binding Version}" /></TextBlock>
+            <TextBlock Text="{Binding License}" Classes="secondary" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Data folder" Classes="label" />
+                <SelectableTextBlock Text="{Binding DataFolder}" Classes="body" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="ghost" Content="Open" Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Bottom"
+                      AutomationProperties.Name="Open data folder" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Logs folder" Classes="label" />
+                <SelectableTextBlock Text="{Binding LogsFolder}" Classes="body" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="ghost" Content="Open" Command="{Binding OpenLogsFolderCommand}" VerticalAlignment="Bottom"
+                      AutomationProperties.Name="Open logs folder" />
+            </Grid>
+            <Button Classes="ghost" Content="Check for updates" IsEnabled="False" HorizontalAlignment="Left"
+                    ToolTip.Tip="Updates arrive with the installer" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Check for updates" />
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:c="using:Zapline.App.Controls"
+             x:Class="Zapline.App.Views.FavoritesView"
+             x:DataType="vm:FavoritesViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox#FavoriteChannels ListBoxItem" x:DataType="vm:ChannelItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <Style Selector="ListBox#FavoriteMovies ListBoxItem" x:DataType="vm:LibraryItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <Style Selector="ListBox#FavoriteSeries ListBoxItem" x:DataType="vm:LibraryItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*" Background="{StaticResource SurfacePaneBrush}">
+    <StackPanel Margin="24,18,24,6" Spacing="2">
+      <TextBlock Text="Favorites" Classes="title" />
+      <TextBlock Text="In the order you added them" Classes="caption" />
+    </StackPanel>
+    <ListBox x:Name="FavoriteTabs" Grid.Row="1" Classes="tabs" Margin="12,0" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
+             AutomationProperties.Name="Favorite kinds" IsTextSearchEnabled="False">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate DataType="vm:FavoritesTab"><TextBlock Text="{Binding Header}" /></DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <Panel Grid.Row="2">
+      <!-- Live -->
+      <ListBox x:Name="FavoriteChannels" Classes="rows" ItemsSource="{Binding Channels}" IsTextSearchEnabled="False"
+               DoubleTapped="OnChannelDoubleTapped" AutomationProperties.Name="Favorite channels">
+        <ListBox.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsLiveTab" />
+            <Binding Path="!SelectedTab.IsEmpty" />
+          </MultiBinding>
+        </ListBox.IsVisible>
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:ChannelItem">
+            <Grid Height="56" ColumnDefinitions="52,48,*,Auto" Margin="8,0">
+              <Border Grid.ColumnSpan="3" Classes="skeleton" Height="12" Margin="60,0,40,0" IsVisible="{Binding !IsLoaded}" />
+              <TextBlock Grid.Column="0" Text="{Binding NumberText}" Classes="number" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <c:ChannelLogo Grid.Column="1" Width="40" Height="40" Url="{Binding Logo}" Title="{Binding Name}" IsVisible="{Binding IsLoaded}" />
+              <TextBlock Grid.Column="2" Text="{Binding Name}" Classes="body" VerticalAlignment="Center" Margin="12,0,8,0"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+              <ToggleButton Grid.Column="3" Classes="star" IsChecked="True" IsVisible="{Binding IsLoaded}"
+                            Command="{Binding $parent[ListBox].((vm:FavoritesViewModel)DataContext).RemoveCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="Remove from favorites (Delete)" AutomationProperties.Name="Remove from favorites" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Movies -->
+      <ListBox x:Name="FavoriteMovies" Classes="rows" ItemsSource="{Binding Movies}" IsTextSearchEnabled="False"
+               DoubleTapped="OnLibraryDoubleTapped" AutomationProperties.Name="Favorite movies">
+        <ListBox.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsMoviesTab" />
+            <Binding Path="!SelectedTab.IsEmpty" />
+          </MultiBinding>
+        </ListBox.IsVisible>
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:LibraryItem">
+            <Grid ColumnDefinitions="*,Auto">
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LibraryRowTemplate}" />
+              <ToggleButton Grid.Column="1" Classes="star" IsChecked="True" Margin="0,0,8,0" IsVisible="{Binding IsLoaded}"
+                            Command="{Binding $parent[ListBox].((vm:FavoritesViewModel)DataContext).RemoveCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="Remove from favorites (Delete)" AutomationProperties.Name="Remove from favorites" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Series -->
+      <ListBox x:Name="FavoriteSeries" Classes="rows" ItemsSource="{Binding Series}" IsTextSearchEnabled="False"
+               DoubleTapped="OnLibraryDoubleTapped" AutomationProperties.Name="Favorite series">
+        <ListBox.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsSeriesTab" />
+            <Binding Path="!SelectedTab.IsEmpty" />
+          </MultiBinding>
+        </ListBox.IsVisible>
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:LibraryItem">
+            <Grid ColumnDefinitions="*,Auto">
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LibraryRowTemplate}" />
+              <ToggleButton Grid.Column="1" Classes="star" IsChecked="True" Margin="0,0,8,0" IsVisible="{Binding IsLoaded}"
+                            Command="{Binding $parent[ListBox].((vm:FavoritesViewModel)DataContext).RemoveCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="Remove from favorites (Delete)" AutomationProperties.Name="Remove from favorites" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Empty tab -->
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="32"
+                  IsVisible="{Binding SelectedTab.IsEmpty, FallbackValue=False}">
+        <TextBlock Classes="icon" FontSize="32" Text="{StaticResource IconStar}" Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Center" />
+        <TextBlock x:Name="EmptyText" Text="{Binding SelectedTab.EmptyText}" Classes="subtitle" HorizontalAlignment="Center"
+                   TextAlignment="Center" TextWrapping="Wrap" />
+      </StackPanel>
+    </Panel>
+  </Grid>
+</UserControl>

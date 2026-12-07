@@ -1,0 +1,188 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             x:Class="Zapline.App.Views.OnboardingView"
+             x:DataType="vm:OnboardingViewModel">
+  <UserControl.Styles>
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="bg" CornerRadius="6" Padding="14,7" Background="Transparent">
+            <Border.Transitions><Transitions><BrushTransition Property="Background" Duration="0:0:0.12" /></Transitions></Border.Transitions>
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" TextElement.FontSize="13" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover /template/ Border#bg"><Setter Property="Background" Value="{StaticResource HoverBrush}" /></Style>
+    <Style Selector="RadioButton.segment:checked /template/ Border#bg"><Setter Property="Background" Value="{StaticResource SurfaceCardBrush}" /></Style>
+    <Style Selector="RadioButton.segment:checked"><Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" /></Style>
+  </UserControl.Styles>
+
+  <Grid>
+    <!-- Soft accent glow behind the card -->
+    <Border>
+      <Border.Background>
+        <RadialGradientBrush Center="50%,30%" GradientOrigin="50%,30%" RadiusX="60%" RadiusY="60%">
+          <GradientStop Offset="0" Color="#1A4C8DFF" />
+          <GradientStop Offset="1" Color="#000F1115" />
+        </RadialGradientBrush>
+      </Border.Background>
+    </Border>
+
+    <ScrollViewer>
+      <Border Width="520" Margin="0,64,0,48" HorizontalAlignment="Center" VerticalAlignment="Top" Classes="card" Padding="36,32"
+              BoxShadow="0 16 48 0 #80000000">
+        <StackPanel Spacing="20">
+          <StackPanel Spacing="6">
+            <Image Source="avares://Zapline/Assets/Zapline.png" Width="40" Height="40" HorizontalAlignment="Left" />
+            <TextBlock Text="Welcome to Zapline" Classes="display" Margin="0,10,0,0" />
+            <TextBlock Classes="secondary" TextWrapping="Wrap"
+                       Text="Sign in with the details your IPTV provider gave you. They're stored encrypted on this PC." />
+          </StackPanel>
+
+          <!-- Step: source -->
+          <StackPanel Spacing="16" IsVisible="{Binding IsSourceStep}">
+            <Border Background="{StaticResource SurfaceBaseBrush}" CornerRadius="8" Padding="3" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton x:Name="ModeXtream" Classes="segment" GroupName="mode" Content="Login (Xtream Codes)" IsChecked="{Binding IsXtream, Mode=OneWay}" Command="{Binding UseXtreamCommand}" />
+                <RadioButton x:Name="ModeM3uUrl" Classes="segment" GroupName="mode" Content="M3U link" IsChecked="{Binding IsM3uUrl, Mode=OneWay}" Command="{Binding UseM3uUrlCommand}" />
+                <RadioButton x:Name="ModeM3uFile" Classes="segment" GroupName="mode" Content="M3U file" IsChecked="{Binding IsM3uFile, Mode=OneWay}" Command="{Binding UseM3uFileCommand}" />
+              </StackPanel>
+            </Border>
+
+            <!-- Xtream (primary) -->
+            <StackPanel x:Name="XtreamForm" Spacing="12" IsVisible="{Binding IsXtream}">
+              <StackPanel>
+                <TextBlock Text="Server URL" Classes="label" />
+                <TextBox x:Name="ServerBox" Classes="field" Text="{Binding ServerText}" PlaceholderText="http://example.com:8080"
+                         AutomationProperties.Name="Server URL" />
+                <TextBlock Classes="caption" Margin="0,4,0,0" Text="{Binding NormalizedServer, StringFormat='Connects to {0}'}"
+                           IsVisible="{Binding NormalizedServer, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="caption" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="Tip: you can paste a full link from your provider; we'll fill in the fields."
+                           IsVisible="{Binding NormalizedServer, Converter={x:Static ObjectConverters.IsNull}}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,12,*">
+                <StackPanel>
+                  <TextBlock Text="Username" Classes="label" />
+                  <TextBox x:Name="UserBox" Classes="field" Text="{Binding Username}" AutomationProperties.Name="Username" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Password" Classes="label" />
+                  <TextBox x:Name="PasswordBox" Classes="field revealPasswordButton" PasswordChar="•" Text="{Binding Password}" AutomationProperties.Name="Password" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+
+            <!-- M3U link -->
+            <StackPanel x:Name="M3uUrlForm" Spacing="12" IsVisible="{Binding IsM3uUrl}">
+              <StackPanel>
+                <TextBlock Text="Playlist link" Classes="label" />
+                <!-- The link carries the account, so it is hidden like a password (reveal button) and echoed back redacted. -->
+                <TextBox x:Name="M3uUrlBox" Classes="field revealPasswordButton" PasswordChar="•" Text="{Binding M3uUrl}" PlaceholderText="http://provider.example/get.php?…" AutomationProperties.Name="Playlist link" />
+                <TextBlock x:Name="M3uMaskedLabel" Classes="caption" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding MaskedM3uUrl}"
+                           IsVisible="{Binding M3uUrl, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <Border Background="{StaticResource AccentSubtleBrush}" CornerRadius="8" Padding="14,12" IsVisible="{Binding ShowXtreamOffer}">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="icon" Text="{StaticResource IconInfo}" Foreground="{StaticResource AccentBrush}" />
+                    <TextBlock Text="This link is an Xtream Codes login" Classes="body" FontWeight="SemiBold" />
+                  </StackPanel>
+                  <TextBlock Classes="secondary" TextWrapping="Wrap"
+                             Text="Signing in with the account gives you proper categories and channel numbers, and the TV guide in a later update." />
+                  <CheckBox x:Name="UseXtreamCheck" IsChecked="{Binding UseXtreamInstead}" Content="Sign in with the account (recommended)" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- M3U file -->
+            <StackPanel x:Name="M3uFileForm" Spacing="8" IsVisible="{Binding IsM3uFile}">
+              <TextBlock Text="Playlist file" Classes="label" />
+              <Grid ColumnDefinitions="*,Auto">
+                <Border Classes="chip" Padding="12,9" CornerRadius="6">
+                  <TextBlock Text="{Binding M3uFilePath, FallbackValue='No file chosen', TargetNullValue='No file chosen'}" Classes="secondary" TextTrimming="PathSegmentEllipsis" />
+                </Border>
+                <Button Grid.Column="1" Classes="ghost" Margin="8,0,0,0" Click="OnChooseFile">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="icon" Text="{StaticResource IconFile}" />
+                    <TextBlock Text="Choose file…" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+
+            <Expander x:Name="GuideAddressExpander" Header="TV guide address (optional)" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="6">
+                <TextBox x:Name="GuideAddressField" Classes="field revealPasswordButton" PasswordChar="•" Text="{Binding GuideAddress}"
+                         PlaceholderText="http://… or C:\guides\guide.xml.gz" AutomationProperties.Name="TV guide address" />
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="Only needed if your provider's guide is missing or wrong. Logins and playlists that include a guide use it automatically." />
+              </StackPanel>
+            </Expander>
+
+            <Border Background="#26FF6B6B" CornerRadius="8" Padding="14,10" IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="icon" Text="{StaticResource IconError}" Foreground="{StaticResource DangerBrush}" />
+                <TextBlock x:Name="ErrorLabel" Text="{Binding ErrorText}" Classes="body" TextWrapping="Wrap" MaxWidth="400" />
+              </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Button Classes="ghost" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}" />
+              <Button x:Name="ConnectButton" Grid.Column="2" Classes="accent large" Command="{Binding ConnectCommand}" IsVisible="{Binding !IsM3uFile}">
+                <Panel>
+                  <TextBlock Text="Sign in" IsVisible="{Binding !IsBusy}" />
+                  <TextBlock Text="Checking…" IsVisible="{Binding IsBusy}" />
+                </Panel>
+              </Button>
+              <Button x:Name="LoadFileButton" Grid.Column="2" Classes="accent large" Content="Load channels" Command="{Binding SaveAndSyncCommand}" IsVisible="{Binding IsM3uFile}" />
+            </Grid>
+          </StackPanel>
+
+          <!-- Step: account confirmed (Xtream) -->
+          <StackPanel Spacing="16" IsVisible="{Binding IsAccountStep}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="icon" FontSize="20" Text="{StaticResource IconCheck}" Foreground="{StaticResource SuccessBrush}" />
+              <TextBlock Text="Signed in" Classes="subtitle" />
+            </StackPanel>
+            <TextBlock x:Name="AccountLabel" Text="{Binding AccountSummary}" Classes="body" />
+            <StackPanel>
+              <TextBlock Text="Name this source (optional)" Classes="label" />
+              <TextBox Classes="field" Text="{Binding ProfileName}" PlaceholderText="{Binding NormalizedServer}" />
+            </StackPanel>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Button Classes="ghost" Content="Back" Command="{Binding BackCommand}" />
+              <Button x:Name="LoadChannelsButton" Grid.Column="2" Classes="accent large" Content="Load channels" Command="{Binding SaveAndSyncCommand}" />
+            </Grid>
+          </StackPanel>
+
+          <!-- Step: syncing -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsSyncingStep}">
+            <TextBlock Text="Loading your channels" Classes="subtitle" />
+            <ProgressBar x:Name="SyncProgress" Height="4" CornerRadius="2" Minimum="0" Maximum="1"
+                         Value="{Binding ProgressValue, FallbackValue=0, TargetNullValue=0}"
+                         IsIndeterminate="{Binding ProgressValue, Converter={x:Static ObjectConverters.IsNull}}" />
+            <TextBlock x:Name="ProgressLabel" Text="{Binding ProgressText}" Classes="secondary" />
+            <Button Classes="ghost" Content="Cancel" HorizontalAlignment="Left" Command="{Binding CancelSyncCommand}" />
+          </StackPanel>
+
+          <!-- Step: failed -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsFailedStep}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="icon" FontSize="20" Text="{StaticResource IconError}" Foreground="{StaticResource DangerBrush}" />
+              <TextBlock Text="Couldn't load the channels" Classes="subtitle" />
+            </StackPanel>
+            <TextBlock Text="{Binding ErrorText}" Classes="body" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Button Classes="ghost" Content="Back" Command="{Binding BackCommand}" />
+              <Button Grid.Column="2" Classes="accent large" Content="Try again" Command="{Binding SaveAndSyncCommand}" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

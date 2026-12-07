@@ -1,0 +1,176 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:c="using:Zapline.App.Controls"
+             x:Class="Zapline.App.Views.MoviesView"
+             x:DataType="vm:MoviesViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox#CategoryList ListBoxItem" x:DataType="vm:LibraryCategoryItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <Style Selector="ListBox#MovieList ListBoxItem" x:DataType="vm:LibraryItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="256" />
+      <ColumnDefinition Width="1" />
+      <ColumnDefinition Width="*" MinWidth="300" MaxWidth="460" />
+      <ColumnDefinition Width="1" />
+      <ColumnDefinition Width="1.6*" MinWidth="340" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Categories -->
+    <Grid Grid.Column="0" RowDefinitions="Auto,*" Background="{StaticResource SurfacePaneBrush}">
+      <StackPanel Margin="18,18,18,10" Spacing="2">
+        <TextBlock Text="Movies" Classes="title" />
+        <TextBlock Text="{Binding Categories.Count, StringFormat='{}{0} lists'}" Classes="caption" />
+      </StackPanel>
+      <ListBox x:Name="CategoryList" Grid.Row="1" Classes="rows" ItemsSource="{Binding Categories}"
+               SelectedItem="{Binding SelectedCategory}" IsTextSearchEnabled="False" AutomationProperties.Name="Categories">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:LibraryCategoryItem">
+            <Grid ColumnDefinitions="Auto,*,Auto" Height="36" Margin="10,0" Background="Transparent">
+              <Grid.ContextMenu>
+                <ContextMenu IsVisible="{Binding CanHide}">
+                  <MenuItem Header="Hide category" Click="OnHideCategory" Tag="{Binding}">
+                    <MenuItem.Icon><TextBlock Classes="icon" Text="{StaticResource IconHide}" /></MenuItem.Icon>
+                  </MenuItem>
+                </ContextMenu>
+              </Grid.ContextMenu>
+              <TextBlock Classes="icon" FontSize="14" Width="26" Text="{Binding Glyph}" IsVisible="{Binding IsPinned}"
+                         Foreground="{StaticResource TextSecondaryBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="body" FontSize="13" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+              <TextBlock Grid.Column="2" Text="{Binding CountText}" Classes="number" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+    <Border Grid.Column="1" Background="{StaticResource DividerBrush}" />
+
+    <!-- Titles -->
+    <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*">
+      <Grid ColumnDefinitions="*,Auto" Margin="18,18,18,10">
+        <TextBlock Text="{Binding SelectedCategory.Name}" Classes="subtitle" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding Items.Count, StringFormat='{}{0:N0}'}" Classes="caption" VerticalAlignment="Center" />
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="*,8,Auto" Margin="16,0,16,8">
+        <Panel>
+          <TextBox x:Name="FilterBox" Classes="search" Text="{Binding FilterText}" PlaceholderText="Filter movies"
+                   AutomationProperties.Name="Filter movies" />
+          <TextBlock Classes="icon" FontSize="13" Text="{StaticResource IconSearch}" Margin="12,0,0,0" IsHitTestVisible="False"
+                     Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Left" />
+        </Panel>
+        <ComboBox x:Name="SortBox" Grid.Column="2" ItemsSource="{Binding Sorts}" SelectedItem="{Binding SelectedSort}" MinWidth="130"
+                  AutomationProperties.Name="Sort movies">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="vm:SortOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </Grid>
+      <ListBox x:Name="MovieList" Grid.Row="2" Classes="rows" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
+               IsTextSearchEnabled="False" DoubleTapped="OnMovieDoubleTapped" AutomationProperties.Name="Movies"
+               IsVisible="{Binding !IsEmpty}" ItemTemplate="{StaticResource LibraryRowTemplate}">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+      </ListBox>
+      <!-- Loading skeleton (first page of a new list) -->
+      <StackPanel Grid.Row="2" Margin="14,6" Spacing="14" IsVisible="{Binding IsListLoading}" Background="{StaticResource SurfaceBaseBrush}">
+        <Grid ColumnDefinitions="52,*"><Border Classes="skeleton" Width="40" Height="56" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,80,0" /></Grid>
+        <Grid ColumnDefinitions="52,*"><Border Classes="skeleton" Width="40" Height="56" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,40,0" /></Grid>
+        <Grid ColumnDefinitions="52,*"><Border Classes="skeleton" Width="40" Height="56" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,120,0" /></Grid>
+        <Grid ColumnDefinitions="52,*"><Border Classes="skeleton" Width="40" Height="56" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,60,0" /></Grid>
+      </StackPanel>
+      <!-- Empty state -->
+      <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="32"
+                  IsVisible="{Binding IsEmpty}">
+        <TextBlock Classes="icon" FontSize="32" Text="{StaticResource IconMovies}" Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Center" />
+        <TextBlock x:Name="EmptyTitle" Text="{Binding EmptyTitle}" Classes="subtitle" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+    <Border Grid.Column="3" Background="{StaticResource DividerBrush}" />
+
+    <!-- Detail -->
+    <Border Grid.Column="4" ClipToBounds="True">
+      <Grid>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" Margin="32"
+                    IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNull}}">
+          <TextBlock Text="Choose a movie" Classes="subtitle" HorizontalAlignment="Center" />
+          <TextBlock Classes="secondary" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320"
+                     Text="Use ↑ ↓ to browse, Enter to play, S to add a favorite." />
+        </StackPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <ContentControl Content="{Binding Detail}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate DataType="vm:MovieDetailViewModel">
+                <StackPanel MaxWidth="880">
+                  <!-- 16:9 header: backdrop fading into the surface, the poster overlapping its lower edge -->
+                  <Grid Height="{Binding $parent[ScrollViewer].Bounds.Width, Converter={x:Static c:DetailHeader.HeaderHeight}}">
+                    <c:PosterImage Size="Backdrop" Url="{Binding Backdrop}" Title="{Binding Title}" Height="{Binding $parent[ScrollViewer].Bounds.Width, Converter={x:Static c:DetailHeader.BackdropHeight}}" VerticalAlignment="Top" />
+                    <Border Height="120" VerticalAlignment="Top" Margin="{Binding $parent[ScrollViewer].Bounds.Width, Converter={x:Static c:DetailHeader.FadeMargin}}" IsHitTestVisible="False">
+                      <Border.Background>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                          <GradientStop Color="Transparent" Offset="0" />
+                          <GradientStop Color="{StaticResource SurfaceBaseColor}" Offset="1" />
+                        </LinearGradientBrush>
+                      </Border.Background>
+                    </Border>
+                    <c:PosterImage x:Name="DetailPoster" Size="Poster" Url="{Binding Poster}" Title="{Binding Title}" Width="120" Height="180"
+                                   HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,0" />
+                  </Grid>
+                  <StackPanel Margin="24,4,24,24" Spacing="14">
+                    <StackPanel Spacing="4">
+                      <TextBlock x:Name="DetailTitle" Text="{Binding Title}" Classes="title" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding FactsLine}" Classes="secondary" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+                      <Button x:Name="PlayButton" Classes="accent large" Command="{Binding PlayCommand}" AutomationProperties.Name="Play">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Classes="icon" FontSize="14" Text="{StaticResource IconPlay}" Foreground="{StaticResource OnAccentBrush}" />
+                          <TextBlock x:Name="PlayLabel" Text="{Binding PlayText}" />
+                        </StackPanel>
+                      </Button>
+                      <Button x:Name="StartOverButton" Classes="large" Command="{Binding StartOverCommand}" IsVisible="{Binding HasResume}"
+                              AutomationProperties.Name="Start over">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Classes="icon" FontSize="14" Text="{StaticResource IconRestart}" />
+                          <TextBlock Text="Start over" />
+                        </StackPanel>
+                      </Button>
+                      <ToggleButton Classes="star" Width="40" Height="40" FontSize="16" IsChecked="{Binding IsFavorite, Mode=OneWay}"
+                                    Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Favorite (S)" AutomationProperties.Name="Favorite" />
+                      <Button x:Name="WatchedButton" Classes="large" Command="{Binding ToggleWatchedCommand}" AutomationProperties.Name="{Binding WatchedText}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Classes="icon" FontSize="14" Text="{StaticResource IconWatched}" />
+                          <TextBlock Text="{Binding WatchedText}" />
+                        </StackPanel>
+                      </Button>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Error}" Classes="secondary" Foreground="{StaticResource FavoriteBrush}" TextWrapping="Wrap"
+                               IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="Loading details…" Classes="caption" IsVisible="{Binding IsLoadingDetails}" />
+                    <StackPanel Spacing="4">
+                      <TextBlock x:Name="PlotText" Text="{Binding Plot}" Classes="body" TextWrapping="Wrap" MaxLines="8" TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding Plot, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <Button x:Name="PlotMore" Content="More" Padding="0" Background="Transparent" HorizontalAlignment="Left"
+                              Click="OnPlotMore" IsVisible="{Binding Plot, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding CastLine}" Classes="caption" TextWrapping="Wrap"
+                               IsVisible="{Binding CastLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="{Binding DirectorLine}" Classes="caption" TextWrapping="Wrap"
+                               IsVisible="{Binding DirectorLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </StackPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

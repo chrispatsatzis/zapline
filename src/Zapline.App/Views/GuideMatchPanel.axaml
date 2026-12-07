@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:ep="using:Zapline.Core.Epg"
+             x:Class="Zapline.App.Views.GuideMatchPanel"
+             x:DataType="vm:GuideMatchViewModel"
+             Width="380">
+  <StackPanel Spacing="10" Margin="4">
+    <TextBlock Text="{Binding ChannelName, StringFormat='Guide channel for {0}'}" Classes="subtitle" TextTrimming="CharacterEllipsis" />
+    <TextBlock Text="{Binding CurrentText}" Classes="caption" TextWrapping="Wrap" />
+    <TextBox x:Name="SearchBox" Classes="field" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             PlaceholderText="Search the guide" AutomationProperties.Name="Search the guide" />
+    <StackPanel Spacing="2">
+      <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Automatic"
+              Command="{Binding ChooseAutomaticCommand}" AutomationProperties.Name="Automatic" />
+      <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="No guide"
+              Command="{Binding ChooseNoGuideCommand}" AutomationProperties.Name="No guide for this channel" />
+    </StackPanel>
+    <TextBlock Text="{Binding Hint}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <Border Height="1" Background="{StaticResource DividerBrush}" />
+    <ScrollViewer Height="320" VerticalScrollBarVisibility="Auto">
+      <ItemsControl x:Name="ResultList" ItemsSource="{Binding Results}" AutomationProperties.Name="Guide channels">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="ep:GuideChannelChoice">
+            <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Command="{Binding $parent[ItemsControl].((vm:GuideMatchViewModel)DataContext).ChooseCommand}"
+                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding DisplayName}">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding DisplayName}" Classes="body" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding NowTitle}" Classes="caption" TextTrimming="CharacterEllipsis"
+                           IsVisible="{Binding NowTitle, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Text="no programmes yet" Classes="caption" Opacity="0.7" IsVisible="{Binding !HasProgrammes}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,269 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:c="using:Zapline.App.Controls"
+             x:Class="Zapline.App.Views.LiveView"
+             x:DataType="vm:LiveViewModel">
+  <UserControl.Styles>
+    <!-- The star shows on hover/selection, or always when it is a favorite. -->
+    <Style Selector="ListBox#ChannelList ListBoxItem ToggleButton.star"><Setter Property="Opacity" Value="0" /></Style>
+    <Style Selector="ListBox#ChannelList ListBoxItem:pointerover ToggleButton.star"><Setter Property="Opacity" Value="1" /></Style>
+    <Style Selector="ListBox#ChannelList ListBoxItem:selected ToggleButton.star"><Setter Property="Opacity" Value="1" /></Style>
+    <Style Selector="ListBox#ChannelList ListBoxItem ToggleButton.star:checked"><Setter Property="Opacity" Value="1" /></Style>
+    <!-- Screen readers (and the UIA-driven capture script) read rows by name, not by view-model type name. -->
+    <!-- a category whose channels have not arrived yet (partial first-sync catalog): dimmed, its count shows "…" -->
+    <Style Selector="ListBox#CategoryList Grid.pending"><Setter Property="Opacity" Value="0.5" /></Style>
+    <Style Selector="ListBox#ChannelList ListBoxItem" x:DataType="vm:ChannelItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <Style Selector="ListBox#CategoryList ListBoxItem" x:DataType="vm:CategoryItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <!-- Narrow preview column (minimum window size): the favorite and fullscreen actions drop under the title. -->
+    <Style Selector="Grid#DetailRow > StackPanel#DetailActions"><Setter Property="Grid.Column" Value="2" /></Style>
+    <Style Selector="Grid#DetailRow.compact > StackPanel#DetailActions">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="0,14,0,0" />
+    </Style>
+    <Style Selector="Grid.past"><Setter Property="Opacity" Value="0.5" /></Style>
+    <Style Selector="Grid.now TextBlock"><Setter Property="Foreground" Value="{StaticResource AccentBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  </UserControl.Styles>
+
+  <!-- The channel column gives way before the preview does: at the 980 px minimum window the preview keeps 340 px. -->
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="256" />
+      <ColumnDefinition Width="1" />
+      <ColumnDefinition Width="*" MinWidth="300" MaxWidth="400" />
+      <ColumnDefinition Width="1" />
+      <ColumnDefinition Width="1.6*" MinWidth="340" />
+    </Grid.ColumnDefinitions>
+    <!-- Categories -->
+    <Grid Grid.Column="0" RowDefinitions="Auto,*" Background="{StaticResource SurfacePaneBrush}">
+      <StackPanel Margin="18,18,18,10" Spacing="2">
+        <TextBlock Text="Live TV" Classes="title" />
+        <TextBlock Text="{Binding Profile.Name}" Classes="caption" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <ListBox x:Name="CategoryList" Grid.Row="1" Classes="rows" ItemsSource="{Binding Categories}"
+               SelectedItem="{Binding SelectedCategory}" IsTextSearchEnabled="False" IsVisible="{Binding !IsCategoriesLoading}"
+               AutomationProperties.Name="Categories">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:CategoryItem">
+            <Grid ColumnDefinitions="Auto,*,Auto" Height="36" Margin="10,0" Background="Transparent"
+                  Classes.pending="{Binding IsPending}">
+              <Grid.ContextMenu>
+                <ContextMenu IsVisible="{Binding CanHide}">
+                  <MenuItem Header="Hide category" Click="OnHideCategory" Tag="{Binding}">
+                    <MenuItem.Icon><TextBlock Classes="icon" Text="{StaticResource IconHide}" /></MenuItem.Icon>
+                  </MenuItem>
+                </ContextMenu>
+              </Grid.ContextMenu>
+              <TextBlock Classes="icon" FontSize="14" Width="26" Text="{Binding Glyph}" IsVisible="{Binding IsPinned}"
+                         Foreground="{StaticResource TextSecondaryBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="body" FontSize="13" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+              <TextBlock Grid.Column="2" Text="{Binding CountText}" Classes="number" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Grid.Row="1" Margin="16,8" Spacing="12" IsVisible="{Binding IsCategoriesLoading}">
+        <Border Classes="skeleton" Height="14" Width="160" HorizontalAlignment="Left" />
+        <Border Classes="skeleton" Height="14" Width="120" HorizontalAlignment="Left" />
+        <Border Classes="skeleton" Height="14" Width="180" HorizontalAlignment="Left" />
+        <Border Classes="skeleton" Height="14" Width="140" HorizontalAlignment="Left" />
+        <Border Classes="skeleton" Height="14" Width="170" HorizontalAlignment="Left" />
+        <Border Classes="skeleton" Height="14" Width="110" HorizontalAlignment="Left" />
+      </StackPanel>
+    </Grid>
+    <Border Grid.Column="1" Background="{StaticResource DividerBrush}" />
+
+    <!-- Channels -->
+    <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*">
+      <Grid ColumnDefinitions="*,Auto" Margin="18,18,18,10">
+        <TextBlock x:Name="ListTitle" Text="{Binding ListTitle}" Classes="subtitle" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding ListCountText}" Classes="caption" VerticalAlignment="Center" />
+      </Grid>
+      <Panel Grid.Row="1" Margin="16,0,16,8">
+        <TextBox x:Name="FilterBox" Classes="search" Text="{Binding FilterText}" PlaceholderText="Filter channels  (Ctrl+F)"
+                 AutomationProperties.Name="Filter channels" />
+        <TextBlock Classes="icon" FontSize="13" Text="{StaticResource IconSearch}" Margin="12,0,0,0" IsHitTestVisible="False"
+                   Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Left" />
+      </Panel>
+      <ListBox x:Name="ChannelList" Grid.Row="2" Classes="rows" ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}"
+               IsTextSearchEnabled="False" DoubleTapped="OnChannelDoubleTapped" AutomationProperties.Name="Channels"
+               IsVisible="{Binding !IsListEmpty}">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:ChannelItem">
+            <Grid Height="56">
+              <!-- Skeleton until the row's page arrives -->
+              <Grid ColumnDefinitions="52,48,*" IsVisible="{Binding !IsLoaded}" Margin="8,0">
+                <Border Grid.Column="0" Classes="skeleton" Width="22" Height="10" HorizontalAlignment="Right" Margin="0,0,8,0" />
+                <Border Grid.Column="1" Classes="skeleton" Width="40" Height="40" CornerRadius="6" />
+                <Border Grid.Column="2" Classes="skeleton" Height="12" Margin="12,0,40,0" />
+              </Grid>
+              <Grid ColumnDefinitions="52,48,*,Auto" IsVisible="{Binding IsLoaded}" Margin="8,0" Classes="fade-in">
+                <Border Grid.Column="0" Width="3" Height="24" CornerRadius="2" HorizontalAlignment="Left" Margin="-8,0,0,0"
+                        Background="{StaticResource AccentBrush}" IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                <TextBlock Grid.Column="0" Text="{Binding NumberText}" Classes="number" HorizontalAlignment="Right"
+                           VerticalAlignment="Center" Margin="0,0,8,0" />
+                <c:ChannelLogo Grid.Column="1" Width="40" Height="40" Url="{Binding Logo}" Title="{Binding Name}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,8,0" Spacing="3">
+                  <TextBlock Text="{Binding Name}" Classes="body" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                  <Grid ColumnDefinitions="Auto,*,44">
+                    <Grid.IsVisible>
+                      <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding Path="IsPlaying" />
+                        <Binding Path="HasNow" />
+                      </MultiBinding>
+                    </Grid.IsVisible>
+                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,6,0" IsVisible="{Binding IsPlaying}">
+                      <Ellipse Width="6" Height="6" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="Playing" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding NowTitle}" Classes="caption" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding NowTitle}" IsVisible="{Binding HasNow}" />
+                    <ProgressBar Grid.Column="2" Classes="epg" Value="{Binding NowProgress}" Margin="8,0,0,0" IsVisible="{Binding HasNow}" />
+                  </Grid>
+                </StackPanel>
+                <ToggleButton Grid.Column="3" Classes="star" IsChecked="{Binding IsFavorite, Mode=OneWay}"
+                              Command="{Binding $parent[ListBox].((vm:LiveViewModel)DataContext).ToggleFavoriteCommand}"
+                              CommandParameter="{Binding}" ToolTip.Tip="Favorite (S)" AutomationProperties.Name="Favorite" />
+              </Grid>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <!-- Loading skeleton (first page of a new list) -->
+      <StackPanel Grid.Row="2" Margin="14,6" Spacing="16" IsVisible="{Binding IsListLoading}" Background="{StaticResource SurfaceBaseBrush}">
+        <StackPanel.Styles>
+          <Style Selector="Grid.sk"><Setter Property="Height" Value="40" /></Style>
+        </StackPanel.Styles>
+        <Grid Classes="sk" ColumnDefinitions="48,*"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,80,0" /></Grid>
+        <Grid Classes="sk" ColumnDefinitions="48,*"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,40,0" /></Grid>
+        <Grid Classes="sk" ColumnDefinitions="48,*"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,120,0" /></Grid>
+        <Grid Classes="sk" ColumnDefinitions="48,*"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,60,0" /></Grid>
+        <Grid Classes="sk" ColumnDefinitions="48,*"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,100,0" /></Grid>
+      </StackPanel>
+      <!-- Empty state -->
+      <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="32" IsVisible="{Binding IsListEmpty}">
+        <TextBlock Classes="icon" FontSize="32" Text="{StaticResource IconStar}" Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Center" />
+        <TextBlock x:Name="EmptyTitle" Text="{Binding EmptyTitle}" Classes="subtitle" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding EmptyMessage}" Classes="secondary" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="280" />
+      </StackPanel>
+      <!-- First sync of an empty catalog: say so (and show rows arriving) instead of "this category is empty". Declared
+           after the empty state so it covers it. -->
+      <StackPanel x:Name="SyncingState" Grid.Row="2" Margin="14,6" Spacing="16" Background="{StaticResource SurfaceBaseBrush}">
+        <StackPanel.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsListEmpty" />
+            <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).IsSyncing" />
+          </MultiBinding>
+        </StackPanel.IsVisible>
+        <TextBlock Text="Getting your channels…" Classes="secondary" Margin="4,2,0,2" />
+        <Grid ColumnDefinitions="48,*" Height="40"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,80,0" /></Grid>
+        <Grid ColumnDefinitions="48,*" Height="40"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,40,0" /></Grid>
+        <Grid ColumnDefinitions="48,*" Height="40"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,120,0" /></Grid>
+        <Grid ColumnDefinitions="48,*" Height="40"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,60,0" /></Grid>
+        <Grid ColumnDefinitions="48,*" Height="40"><Border Classes="skeleton" Width="40" Height="40" CornerRadius="6" /><Border Grid.Column="1" Classes="skeleton" Height="12" Margin="12,0,100,0" /></Grid>
+      </StackPanel>
+    </Grid>
+    <Border Grid.Column="3" Background="{StaticResource DividerBrush}" />
+
+    <!-- Preview / detail. Not scrollable on purpose: the shell's video host tracks the slot's layout position, and a
+         scrolled slot would let the video paint over neighbouring chrome. Overflow at tiny heights is clipped. -->
+    <Border Grid.Column="4" ClipToBounds="True">
+      <DockPanel x:Name="Preview" Margin="24">
+        <!-- 16:9 slot the shell's video host is positioned over -->
+        <Border x:Name="Slot" DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,0,0,20" c:VideoSlot.IsSlot="True" CornerRadius="8" Background="Black" />
+
+        <Grid x:Name="DetailRow" DockPanel.Dock="Top" Margin="0,0,0,20" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
+              IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <c:ChannelLogo Width="56" Height="56" Url="{Binding Detail.Logo}" Title="{Binding Detail.Name}" />
+          <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Spacing="4">
+            <TextBlock x:Name="DetailName" Text="{Binding Detail.Name}" Classes="title" TextTrimming="CharacterEllipsis" />
+            <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="2">
+              <Border Classes="live-badge"><TextBlock Text="LIVE" FontSize="11" FontWeight="Bold" Foreground="White" /></Border>
+              <TextBlock Classes="secondary" Text="{Binding Detail.Number, StringFormat='Ch {0}'}" />
+              <TextBlock Classes="secondary" Text="·" />
+              <TextBlock Classes="secondary" Text="{Binding DetailCategoryName}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="secondary" Text="·" IsVisible="{Binding Player.HasStatusText}" />
+              <TextBlock x:Name="StatusLabel" Classes="secondary" Text="{Binding Player.StatusText}" IsVisible="{Binding Player.HasStatusText}" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel x:Name="DetailActions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ToggleButton Classes="star" Width="36" Height="36" FontSize="16" IsChecked="{Binding IsDetailFavorite, Mode=OneWay}"
+                          Command="{Binding ToggleDetailFavoriteCommand}" ToolTip.Tip="Favorite (S)" AutomationProperties.Name="Favorite" />
+            <Button Classes="accent large" Command="{Binding Player.ToggleFullscreenCommand}" AutomationProperties.Name="Watch fullscreen">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="icon" FontSize="14" Text="{StaticResource IconFullScreen}" Foreground="{StaticResource OnAccentBrush}" />
+                <TextBlock Text="Watch fullscreen" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <!-- Task 12: the guide channel this channel uses, with a way to change it. -->
+        <StackPanel x:Name="GuideMatchRow" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,-8,0,16"
+                    IsVisible="{Binding GuideMatchText, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock x:Name="GuideMatchLabel" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360"
+                     Text="{Binding GuideMatchText, StringFormat='Guide channel: {0}'}" />
+          <Button x:Name="GuideMatchButton" Classes="ghost" Content="Change" Padding="8,2" Click="OnChangeGuideMatch"
+                  AutomationProperties.Name="Change guide channel" />
+        </StackPanel>
+
+        <!-- Before anything is selected -->
+        <StackPanel DockPanel.Dock="Top" Spacing="6" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNull}}">
+          <TextBlock Text="Choose a channel" Classes="subtitle" />
+          <TextBlock Classes="secondary" TextWrapping="Wrap"
+                     Text="Use ↑ ↓ to browse, Enter or double-click to watch fullscreen, type a number to jump to a channel, S to add a favorite." />
+        </StackPanel>
+
+        <!-- Now/next and today's schedule: stacked in a narrow column, side by side when the column is wide (LiveView.ArrangeLower). -->
+        <Grid x:Name="Lower" ColumnDefinitions="*,24,*" RowDefinitions="Auto,*">
+          <Border x:Name="NowNextCard" Classes="card" VerticalAlignment="Top"
+                  IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
+              <TextBlock Text="NOW" Classes="overline" />
+              <TextBlock Grid.Column="1" Text="NEXT" Classes="overline" />
+              <StackPanel Grid.Row="1" Margin="0,8,16,0" Spacing="4">
+                <TextBlock x:Name="DetailNowTitle" Text="{Binding DetailNowTitle}" Classes="body" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding DetailNowTimes}" Classes="caption" IsVisible="{Binding DetailNowTimes, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <ProgressBar Classes="epg" Value="{Binding DetailNowProgress}" Margin="0,2,0,2" IsVisible="{Binding HasDetailNow}" />
+                <TextBlock Text="{Binding DetailNowDescription}" Classes="caption" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                           IsVisible="{Binding DetailNowDescription, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" Spacing="4" IsVisible="{Binding HasDetailNext}">
+                <TextBlock Text="{Binding DetailNextTitle}" Classes="body" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding DetailNextTimes}" Classes="caption" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Today's schedule: the only scrolling part of the pane (the video slot above never scrolls). -->
+          <DockPanel x:Name="ScheduleBlock" IsVisible="{Binding HasSchedule}">
+            <TextBlock DockPanel.Dock="Top" Text="TODAY" Classes="overline" Margin="0,0,0,8" />
+            <ScrollViewer x:Name="ScheduleScroll" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="ScheduleList" ItemsSource="{Binding Schedule}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:ScheduleItem">
+                    <Grid ColumnDefinitions="56,*" Margin="0,4" Classes.past="{Binding IsPast}" Classes.now="{Binding IsNow}">
+                      <TextBlock Text="{Binding TimeText}" Classes="number" VerticalAlignment="Top" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" Classes="body" TextWrapping="Wrap" ToolTip.Tip="{Binding Description}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Grid>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

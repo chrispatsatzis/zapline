@@ -1,0 +1,149 @@
+<Project>
+  <!--
+    Zero-copy hardware decoding (d3d11va + mpv's d3d11-egl interop) needs mpv to reach Avalonia's ANGLE instance.
+
+    mpv loads ANGLE with LoadLibraryW(L"LIBEGL.DLL") and GetProcAddress("egl...") (video/out/opengl/angle_dynamic.c),
+    then needs eglGetCurrentDisplay() to return the display that is current on the render thread. Avalonia ships ANGLE
+    as one module, av_libglesv2.dll, whose EGL entry points are exported as EGL_* (EGL_GetCurrentDisplay, ...), and
+    there is no libEGL.dll. Without one, mpv's interop fails silently and decoding falls back to d3d11va-copy. A
+    renamed copy of av_libglesv2.dll does not help: it lacks the egl* export names, and it would be a second ANGLE
+    instance with no current context.
+
+    So this writes libEGL.dll as a code-free forwarder: each egl* export forwards to av_libglesv2.EGL_*. The loader
+    resolves forwarders against the av_libglesv2.dll Avalonia has already loaded (modules match by base name), so
+    mpv shares Avalonia's ANGLE instance, display and context.
+
+    The exports are exactly mpv's ANGLE_FNS (video/out/opengl/angle_dynamic.h at the pinned mpv commit). If mpv adds
+    one there, add it here, or angle_load() fails and decoding silently falls back to copy-back.
+  -->
+  <ItemGroup>
+    <ZaplineEglExport Include="eglBindAPI;eglBindTexImage;eglChooseConfig;eglCreateContext" />
+    <ZaplineEglExport Include="eglCreatePbufferFromClientBuffer;eglCreateWindowSurface;eglDestroyContext" />
+    <ZaplineEglExport Include="eglDestroySurface;eglGetConfigAttrib;eglGetCurrentContext;eglGetCurrentDisplay" />
+    <ZaplineEglExport Include="eglGetDisplay;eglGetError;eglGetProcAddress;eglInitialize;eglMakeCurrent" />
+    <ZaplineEglExport Include="eglQueryString;eglSwapBuffers;eglSwapInterval;eglReleaseTexImage;eglTerminate" />
+    <ZaplineEglExport Include="eglWaitClient" />
+  </ItemGroup>
+
+  <Target Name="ZaplineWriteEglForwarder" BeforeTargets="AssignTargetPaths"
+          Inputs="$(MSBuildThisFileFullPath)" Outputs="$(IntermediateOutputPath)libEGL.dll">
+    <WriteEglForwarder OutputFile="$(IntermediateOutputPath)libEGL.dll" TargetModule="av_libglesv2"
+                       Exports="@(ZaplineEglExport)" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)libEGL.dll" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ZaplineCopyEglForwarder" BeforeTargets="AssignTargetPaths" DependsOnTargets="ZaplineWriteEglForwarder">
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)libEGL.dll" Link="libEGL.dll" CopyToOutputDirectory="PreserveNewest"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Writes a minimal x64 PE DLL with no code: headers and one read-only section holding the export table. -->
+  <UsingTask TaskName="WriteEglForwarder" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <OutputFile ParameterType="System.String" Required="true" />
+      <TargetModule ParameterType="System.String" Required="true" />
+      <Exports ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const int FileAlignment = 0x200, SectionAlignment = 0x1000, SectionRva = 0x1000;
+        Func<int, int, int> align = (value, to) => (value + to - 1) / to * to;
+
+        // The loader binary-searches the name table, so it must be sorted by ordinal (byte) order.
+        var names = Exports.Select(e => e.ItemSpec).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        var count = names.Length;
+
+        // Section layout: export directory (40 bytes), address table, name table, ordinal table, then strings.
+        var addressTable = SectionRva + 40;
+        var nameTable = addressTable + 4 * count;
+        var ordinalTable = nameTable + 4 * count;
+        var stringsStart = ordinalTable + 2 * count;
+        var strings = new List<byte>();
+        Func<string, int> addString = s =>
+        {
+            var rva = stringsStart + strings.Count;
+            strings.AddRange(Encoding.ASCII.GetBytes(s));
+            strings.Add(0);
+            return rva;
+        };
+        var moduleName = addString(Path.GetFileName(OutputFile));
+        var nameRvas = names.Select(addString).ToArray();
+        // An address-table entry that points inside the export directory is a forwarder string: "module.export".
+        var forwarderRvas = names.Select(n => addString(TargetModule + ".EGL_" + n.Substring(3))).ToArray();
+        var exportSize = stringsStart + strings.Count - SectionRva;
+        var rawSize = align(exportSize, FileAlignment);
+
+        var image = new byte[FileAlignment + rawSize];
+        using (var w = new BinaryWriter(new MemoryStream(image)))
+        {
+            w.Write((ushort)0x5A4D);                     // DOS header: "MZ"
+            w.Seek(0x3C, SeekOrigin.Begin);
+            w.Write(0x40);                               // e_lfanew
+            w.Seek(0x40, SeekOrigin.Begin);
+            w.Write(0x00004550);                         // "PE\0\0"
+
+            w.Write((ushort)0x8664);                     // COFF: AMD64
+            w.Write((ushort)1);                          // one section
+            w.Write(0); w.Write(0); w.Write(0);          // timestamp 0 (deterministic), no symbols
+            w.Write((ushort)240);                        // PE32+ optional header size
+            w.Write((ushort)0x2022);                     // executable, large address aware, DLL
+
+            w.Write((ushort)0x20B);                      // PE32+
+            w.Write((byte)14); w.Write((byte)0);         // linker version
+            w.Write(0); w.Write(rawSize); w.Write(0);    // code / initialized / uninitialized data sizes
+            w.Write(0);                                  // no entry point
+            w.Write(SectionRva);                         // base of code
+            w.Write(0x180000000UL);                      // image base
+            w.Write(SectionAlignment); w.Write(FileAlignment);
+            w.Write((ushort)6); w.Write((ushort)0);      // OS version
+            w.Write((ushort)0); w.Write((ushort)0);      // image version
+            w.Write((ushort)6); w.Write((ushort)0);      // subsystem version
+            w.Write(0);                                  // Win32VersionValue
+            w.Write(SectionRva + align(exportSize, SectionAlignment)); // SizeOfImage
+            w.Write(FileAlignment);                      // SizeOfHeaders
+            w.Write(0);                                  // checksum
+            w.Write((ushort)2);                          // Windows GUI subsystem
+            w.Write((ushort)0x160);                      // high-entropy VA, dynamic base, NX
+            w.Write(0x100000UL); w.Write(0x1000UL);      // stack reserve / commit
+            w.Write(0x100000UL); w.Write(0x1000UL);      // heap reserve / commit
+            w.Write(0);                                  // loader flags
+            w.Write(16);                                 // data directories
+            w.Write(SectionRva); w.Write(exportSize);    // [0] export table
+            for (var i = 1; i < 16; i++) { w.Write(0); w.Write(0); }
+
+            w.Write(Encoding.ASCII.GetBytes(".rdata\0\0")); // section header
+            w.Write(exportSize); w.Write(SectionRva);    // virtual size / address
+            w.Write(rawSize); w.Write(FileAlignment);    // raw size / file offset
+            w.Write(0); w.Write(0); w.Write(0);          // no relocations or line numbers
+            w.Write(0x40000040);                         // initialized data, readable
+
+            w.Seek(FileAlignment, SeekOrigin.Begin);     // export directory
+            w.Write(0); w.Write(0);                      // flags, timestamp
+            w.Write(0);                                  // version
+            w.Write(moduleName);
+            w.Write(1);                                  // ordinal base
+            w.Write(count); w.Write(count);
+            w.Write(addressTable); w.Write(nameTable); w.Write(ordinalTable);
+            foreach (var rva in forwarderRvas) w.Write(rva);
+            foreach (var rva in nameRvas) w.Write(rva);
+            for (var i = 0; i < count; i++) w.Write((ushort)i);
+            w.Write(strings.ToArray());
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(OutputFile)));
+        File.WriteAllBytes(OutputFile, image);
+        Log.LogMessage(MessageImportance.Low, "Wrote " + OutputFile + " forwarding " + count + " exports to " + TargetModule);
+]]></Code>
+    </Task>
+  </UsingTask>
+</Project>

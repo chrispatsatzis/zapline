@@ -1,0 +1,18 @@
+{
+  "url": "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261204/mpv-dev-x86_64-20261204-git-97f1d50712.7z",
+  "file": "mpv-dev-x86_64-20261204-git-97f1d50712.7z",
+  "sha256": "eab23d8f7ccdc68e09c12372338a23fee8e279e6f74ddccc5b449cf2919ad201",
+  "mpvCommit": "97f1d50712",
+  "source": "https://github.com/shinchiro/mpv-winbuild-cmake",
+  "vulkanLoader": {
+    "version": "1.4.363.0",
+    "url": "https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip",
+    "file": "VulkanRT-X64-1.4.363.0-Components.zip",
+    "sha256": "a25a927aa8b9f0371048f1861cf88ac3b9bc9b1fb332c42d897c8ab32695769a",
+    "entry": "VulkanRT-X64-1.4.363.0-Components/x64/vulkan-1.dll",
+    "dllSha256": "e1fcfc9489beefa6a6d9d11d6c7517f6a2b7f16e0d3fb8f4103bee0210f314a3",
+    "license": "Apache-2.0",
+    "source": "https://github.com/KhronosGroup/Vulkan-Loader (official Windows runtime build from LunarG, https://vulkan.lunarg.com/sdk/home)",
+    "why": "libmpv-2.dll hard-imports vulkan-1.dll; machines without a Vulkan driver (VMs, RDP, CI) lack it"
+  }
+}

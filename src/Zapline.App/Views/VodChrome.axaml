@@ -1,0 +1,122 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             x:Class="Zapline.App.Views.VodChrome"
+             x:DataType="vm:ShellViewModel">
+  <Grid>
+    <!-- Dim over the last frame at the end (D1). -->
+    <Border Background="#99000000" IsVisible="{Binding Player.IsEnded}" />
+
+    <!-- Top bar: back, title, next episode (last 30 s). -->
+    <Grid x:Name="TopBar" VerticalAlignment="Top" Height="64" ColumnDefinitions="Auto,*,Auto" Margin="16,8"
+          Classes="chrome">
+      <Button x:Name="BackButton" Classes="chrome-icon" ToolTip.Tip="Back (Esc)" Click="OnBack" AutomationProperties.Name="Back">
+        <TextBlock Classes="icon" Text="{StaticResource IconBack}" />
+      </Button>
+      <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Vod.Title}" Classes="title" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding Vod.Subtitle}" Classes="caption" IsVisible="{Binding Vod.Subtitle, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+      <Button x:Name="NextEpisodeButton" Grid.Column="2" Classes="accent" IsVisible="{Binding Vod.ShowNextButton}"
+              Command="{Binding Vod.PlayNextCommand}" AutomationProperties.Name="Next episode">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="icon" Text="{StaticResource IconNextEpisode}" />
+          <TextBlock Text="Next episode" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- End card. -->
+    <Border x:Name="EndCard" Classes="endcard" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Player.IsEnded}">
+      <StackPanel Spacing="14" MinWidth="320">
+        <TextBlock Text="{Binding Vod.Title}" Classes="title" TextAlignment="Center" />
+        <TextBlock Classes="caption" TextAlignment="Center" IsVisible="{Binding Vod.HasNext}"
+                   Text="{Binding Vod.NextTitle, StringFormat='Up next: {0}'}" />
+        <TextBlock Classes="caption" TextAlignment="Center" IsVisible="{Binding Vod.NextCountdown, Converter={x:Static ObjectConverters.IsNotNull}}"
+                   Text="{Binding Vod.NextCountdown, StringFormat='Starting in {0} s'}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <Button x:Name="PlayAgainButton" Command="{Binding Vod.PlayAgainCommand}" AutomationProperties.Name="Play again">
+            <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Classes="icon" Text="{StaticResource IconReplay}" /><TextBlock Text="Play again" /></StackPanel>
+          </Button>
+          <Button x:Name="EndNextButton" Classes="accent" IsVisible="{Binding Vod.HasNext}" Command="{Binding Vod.PlayNextCommand}" Content="Next episode"
+                  AutomationProperties.Name="Next episode" />
+          <Button x:Name="CancelNextButton" IsVisible="{Binding Vod.NextCountdown, Converter={x:Static ObjectConverters.IsNotNull}}"
+                  Command="{Binding Vod.CancelNextCommand}" Content="Cancel" AutomationProperties.Name="Cancel next episode" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Bottom bar: seek bar over the controls. -->
+    <StackPanel x:Name="BottomBar" VerticalAlignment="Bottom" Margin="24,0,24,16" Spacing="4" Classes="chrome">
+      <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding Player.HasDuration}">
+        <TextBlock Text="{Binding Player.PositionText}" Classes="caption mono" VerticalAlignment="Center" MinWidth="56" />
+        <Slider x:Name="SeekBar" Grid.Column="1" Classes="seek" Margin="12,0" Value="{Binding Player.SeekFraction}"
+                AutomationProperties.Name="Seek" />
+        <TextBlock Grid.Column="2" Text="{Binding Player.RemainingText}" Classes="caption mono" VerticalAlignment="Center" MinWidth="64"
+                   TextAlignment="Right" />
+      </Grid>
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button Classes="chrome-icon" ToolTip.Tip="Back 10 s (←)" Command="{Binding Player.SeekBackCommand}" AutomationProperties.Name="Back 10 seconds"><TextBlock Classes="icon" Text="{StaticResource IconRewind10}" /></Button>
+          <Button x:Name="VodPauseButton" Classes="chrome-icon" ToolTip.Tip="Play/pause (Space)" Command="{Binding Player.TogglePauseCommand}"
+                  AutomationProperties.Name="Play or pause">
+            <Panel>
+              <TextBlock Classes="icon" Text="{StaticResource IconPause}" IsVisible="{Binding !Player.IsPaused}" />
+              <TextBlock Classes="icon" Text="{StaticResource IconPlay}" IsVisible="{Binding Player.IsPaused}" />
+            </Panel>
+          </Button>
+          <Button Classes="chrome-icon" ToolTip.Tip="Forward 10 s (→)" Command="{Binding Player.SeekForwardCommand}" AutomationProperties.Name="Forward 10 seconds"><TextBlock Classes="icon" Text="{StaticResource IconForward10}" /></Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+          <Button x:Name="TracksButton" Classes="chrome-icon" ToolTip.Tip="Audio &amp; subtitles (L / V)" IsVisible="{Binding Player.HasTrackChoice}"
+                  AutomationProperties.Name="Audio and subtitles">
+            <TextBlock Classes="icon" Text="{StaticResource IconSubtitles}" />
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedRight">
+                <Grid ColumnDefinitions="220,220" Margin="4">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="Audio" Classes="section" />
+                    <ListBox x:Name="AudioList" ItemsSource="{Binding Player.AudioTracks}" Classes="flyoutlist" AutomationProperties.Name="Audio tracks">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackOption">
+                          <Grid ColumnDefinitions="20,*">
+                            <TextBlock Classes="icon" Text="{StaticResource IconCheck}" IsVisible="{Binding IsSelected}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                    <TextBlock Text="Subtitles" Classes="section" />
+                    <ListBox x:Name="SubtitleList" ItemsSource="{Binding Player.SubtitleTracks}" Classes="flyoutlist" AutomationProperties.Name="Subtitles">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackOption">
+                          <Grid ColumnDefinitions="20,*">
+                            <TextBlock Classes="icon" Text="{StaticResource IconCheck}" IsVisible="{Binding IsSelected}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </StackPanel>
+                </Grid>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button Classes="chrome-icon" ToolTip.Tip="Mute (M)" Command="{Binding Player.ToggleMuteCommand}" AutomationProperties.Name="Mute or unmute">
+            <TextBlock Classes="icon" Text="{Binding Player.VolumeGlyph}" />
+          </Button>
+          <Slider Classes="volume" Width="96" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                  Value="{Binding Player.Volume, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
+          <Button Classes="chrome-icon" ToolTip.Tip="Fullscreen (F)" Command="{Binding Player.ToggleFullscreenCommand}" AutomationProperties.Name="Toggle fullscreen">
+            <Panel>
+              <TextBlock Classes="icon" Text="{StaticResource IconFullScreen}" IsVisible="{Binding !Player.IsFullscreen}" />
+              <TextBlock Classes="icon" Text="{StaticResource IconBackToWindow}" IsVisible="{Binding Player.IsFullscreen}" />
+            </Panel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </Grid>
+</UserControl>

@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:c="using:Zapline.App.Controls"
+             xmlns:views="using:Zapline.App.Views"
+             x:Class="Zapline.App.Views.PlayerOverlay"
+             x:DataType="vm:ShellViewModel">
+  <UserControl.Styles>
+    <!-- The bar sits over arbitrary video: its buttons use the primary text colour, not the dimmer secondary one. -->
+    <Style Selector="Border#Chrome Button.icon"><Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" /></Style>
+    <Style Selector="Border#Chrome ToggleButton.star:not(:checked)"><Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" /></Style>
+  </UserControl.Styles>
+  <Grid>
+    <!-- Nothing playing yet (preview) -->
+    <StackPanel x:Name="IdleHint" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
+                IsVisible="{Binding !Player.HasStream}">
+      <TextBlock Classes="icon" FontSize="28" Text="{StaticResource IconLive}" Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Center" />
+      <TextBlock Text="Pick a channel to start watching" Classes="secondary" HorizontalAlignment="Center" />
+    </StackPanel>
+
+    <!-- Status card: Loading / Buffering / Reconnecting n/5 / error + Retry (M1 names kept for the verify script). -->
+    <Border x:Name="OverlayCard" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,14" CornerRadius="8"
+            Background="{StaticResource OverlayBrush}" IsVisible="{Binding Player.OverlayText, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Spacing="10">
+        <TextBlock x:Name="OverlayLabel" Text="{Binding Player.OverlayText}" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}"
+                   HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
+        <Button x:Name="RetryButton" HorizontalAlignment="Center" Classes="accent" Content="Retry"
+                Command="{Binding Player.RetryCommand}" IsVisible="{Binding Player.ShowRetry}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Number entry badge (top-right), remote-control style; live only (the VOD player view has its own chrome) -->
+    <Panel IsVisible="{Binding !Player.IsVodView}">
+    <Border x:Name="NumberBadge" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="24" Padding="18,8" CornerRadius="8"
+            Background="{StaticResource OverlayBrush}" IsVisible="{Binding Live.NumberEntry.Text, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+      <TextBlock Text="{Binding Live.NumberEntry.Text}" FontSize="36" FontWeight="SemiBold" FontFeatures="+tnum" Foreground="{StaticResource TextPrimaryBrush}" />
+    </Border>
+    </Panel>
+    <!-- Volume indicator (top-centre): flashes for ~1.2 s after any volume or mute change, preview and fullscreen -->
+    <Border x:Name="VolumeIndicator" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="{Binding Player.IsVodView, Converter={x:Static c:VodOffsets.VolumeMargin}}" Padding="16,8" CornerRadius="8"
+            Background="{StaticResource OverlayBrush}" IsHitTestVisible="False" IsVisible="{Binding Player.IsVolumeIndicatorVisible}">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Classes="icon" Text="{Binding Player.IndicatorGlyph}" FontSize="20" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+        <TextBlock x:Name="VolumeIndicatorLabel" Text="{Binding Player.VolumeIndicatorText}" FontSize="18" FontWeight="SemiBold" FontFeatures="+tnum"
+                   Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+    <!-- Live-only: the notice and the bottom bar hide while the VOD player view shows. -->
+    <Panel IsVisible="{Binding !Player.IsVodView}">
+    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="24" Padding="14,8" CornerRadius="8"
+            Background="{StaticResource OverlayBrush}" IsVisible="{Binding Live.Notice, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+      <TextBlock Text="{Binding Live.Notice}" Classes="body" />
+    </Border>
+
+    <!-- Bottom bar: always in fullscreen while the pointer/keys are active (3 s), on hover in the preview. -->
+    <Border x:Name="Chrome" VerticalAlignment="Bottom" Opacity="0" IsHitTestVisible="False" IsVisible="{Binding Player.HasStream}">
+      <Border.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.2" /></Transitions></Border.Transitions>
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#00000000" />
+          <GradientStop Offset="1" Color="#E6000000" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Grid x:Name="ChromeGrid" ColumnDefinitions="Auto,*,Auto" Margin="24,48,24,20">
+        <c:ChannelLogo x:Name="ChromeLogo" Width="56" Height="56" Url="{Binding Player.Now.Logo}" Title="{Binding Player.Now.Name}" />
+        <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="{Binding Player.Now.Number}" Classes="subtitle" Foreground="{StaticResource TextSecondaryBrush}" FontFeatures="+tnum" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChromeTitle" Text="{Binding Player.Now.Name}" Classes="title" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Border Classes="live-badge"><TextBlock Text="LIVE" FontSize="11" FontWeight="Bold" Foreground="White" /></Border>
+            <TextBlock Text="{Binding Player.Now.CategoryName}" Classes="secondary" />
+            <TextBlock Text="·" Classes="secondary" IsVisible="{Binding Player.HasStatusText}" />
+            <TextBlock x:Name="ChromeStatus" Text="{Binding Player.StatusText}" Classes="secondary" IsVisible="{Binding Player.HasStatusText}" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="icon" x:Name="PrevButton" Content="&#xE70E;" ToolTip.Tip="Previous channel (↑)" Click="OnPrevious" IsVisible="{Binding Player.IsFullscreen}" AutomationProperties.Name="Previous channel" />
+          <Button Classes="icon" x:Name="NextButton" Content="&#xE70D;" ToolTip.Tip="Next channel (↓)" Click="OnNext" IsVisible="{Binding Player.IsFullscreen}" AutomationProperties.Name="Next channel" />
+          <Button Classes="icon" x:Name="PauseButton" Command="{Binding Player.TogglePauseCommand}" ToolTip.Tip="Play/pause (Space)" AutomationProperties.Name="Play or pause">
+            <Panel>
+              <TextBlock Classes="icon" Text="{StaticResource IconPause}" IsVisible="{Binding !Player.IsPaused}" />
+              <TextBlock Classes="icon" Text="{StaticResource IconPlay}" IsVisible="{Binding Player.IsPaused}" />
+            </Panel>
+          </Button>
+          <Button Classes="icon" x:Name="MuteButton" Command="{Binding Player.ToggleMuteCommand}" ToolTip.Tip="Mute (M)" AutomationProperties.Name="Mute or unmute">
+            <TextBlock Classes="icon" Text="{Binding Player.VolumeGlyph}" />
+          </Button>
+          <Slider x:Name="VolumeSlider" Classes="volume" Width="110" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                  Value="{Binding Player.Volume, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0"
+                  ToolTip.Tip="Volume (+ / −, mouse wheel)" AutomationProperties.Name="Volume" />
+          <ToggleButton Classes="star" IsChecked="{Binding Live.IsDetailFavorite, Mode=OneWay, FallbackValue=False}"
+                        Command="{Binding Live.ToggleDetailFavoriteCommand, FallbackValue={x:Null}}" ToolTip.Tip="Favorite (S)" AutomationProperties.Name="Favorite" />
+          <Button Classes="icon" x:Name="AspectButton" Content="&#xE799;" Command="{Binding Player.CycleAspectCommand}" ToolTip.Tip="Aspect ratio (A)" AutomationProperties.Name="Aspect ratio" />
+          <Button Classes="icon" x:Name="FullscreenButton" Command="{Binding Player.ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)" AutomationProperties.Name="Toggle fullscreen">
+            <Panel>
+              <TextBlock Classes="icon" Text="{StaticResource IconFullScreen}" IsVisible="{Binding !Player.IsFullscreen}" />
+              <TextBlock Classes="icon" Text="{StaticResource IconBackToWindow}" IsVisible="{Binding Player.IsFullscreen}" />
+            </Panel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    </Panel>
+
+    <views:StatsOverlay x:Name="Stats" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Margin="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).Player.IsVodView, Converter={x:Static c:VodOffsets.StatsMargin}}"
+                        DataContext="{Binding Player.Stats}" />
+  </Grid>
+</UserControl>

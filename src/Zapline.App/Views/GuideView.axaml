@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             xmlns:c="using:Zapline.App.Controls"
+             xmlns:v="using:Zapline.App.Views"
+             x:Class="Zapline.App.Views.GuideView"
+             x:DataType="vm:GuideViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- Header: mini preview (the single video host is positioned over this slot), the selected programme, the picker. -->
+    <Grid Margin="24,20,24,16" ColumnDefinitions="Auto,*,Auto">
+      <Border x:Name="Slot" c:VideoSlot.IsSlot="True" Width="288" Height="162" CornerRadius="8" Background="Black" VerticalAlignment="Top" />
+      <StackPanel Grid.Column="1" Margin="24,0" Spacing="6" VerticalAlignment="Top">
+        <TextBlock Text="{Binding DetailChannel}" Classes="overline" TextTrimming="CharacterEllipsis" />
+        <!-- One title line and two description lines at most: the header never grows past the 162 px preview, so the grid below does not jump while the selection moves. -->
+        <TextBlock x:Name="GuideTitle" Text="{Binding DetailTitle}" Classes="title" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DetailTitle}" />
+        <TextBlock Text="{Binding DetailTimes}" Classes="secondary" IsVisible="{Binding DetailTimes, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock Text="{Binding DetailDescription}" Classes="caption" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding DetailDescription, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Button x:Name="WatchButton" Classes="accent" Command="{Binding WatchCommand}" Margin="0,6,0,0" AutomationProperties.Name="Watch">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" FontSize="14" Text="{StaticResource IconPlay}" Foreground="{StaticResource OnAccentBrush}" />
+            <TextBlock Text="Watch" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <StackPanel x:Name="GuideTools" Grid.Column="2" Spacing="8" VerticalAlignment="Top" Width="260"> <!-- fixed: a longer status line must not move the pickers -->
+        <ComboBox x:Name="GuideCategory" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Category">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="vm:CategoryItem"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button x:Name="NowButton" Content="Now" Command="{Binding JumpToNowCommand}" HorizontalAlignment="Stretch" AutomationProperties.Name="Jump to now" />
+        <Button x:Name="GuideMenuButton" Content="⋯" HorizontalAlignment="Right" ToolTip.Tip="TV guide options" AutomationProperties.Name="TV guide options">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <v:GuideSettingsPanel x:Name="GuideMenuPanel" Width="320" />
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <TextBlock x:Name="GuideStatus" Text="{Binding StatusText}" Classes="caption" TextWrapping="Wrap" MaxWidth="260" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Time ruler over the programme column -->
+    <Grid Grid.Row="1" ColumnDefinitions="220,*" Height="36" Margin="6,0,6,2"> <!-- 6 px = the row items' margin, so ruler and strips share one time axis -->
+      <TextBlock Text="{Binding ViewDayText}" Classes="overline" VerticalAlignment="Center" Margin="18,0,0,0" />
+      <c:GuideTimeRuler Grid.Column="1" ViewStart="{Binding ViewStart}" Now="{Binding Now}" Zone="{Binding Zone}" />
+    </Grid>
+
+    <ListBox x:Name="GuideRows" Grid.Row="2" Classes="rows" ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}"
+             IsTextSearchEnabled="False" AutomationProperties.Name="TV guide" IsVisible="{Binding !IsListEmpty}">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate DataType="vm:ChannelItem">
+          <Grid Height="64" ColumnDefinitions="220,*">
+            <Grid.ContextMenu>
+              <ContextMenu IsVisible="{Binding IsLoaded}">
+                <MenuItem Header="Choose guide channel…" Click="OnChooseGuideChannel" AutomationProperties.Name="Choose guide channel" />
+              </ContextMenu>
+            </Grid.ContextMenu>
+            <Grid ColumnDefinitions="44,48,*" Margin="8,0" IsVisible="{Binding IsLoaded}">
+              <TextBlock Text="{Binding NumberText}" Classes="number" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <c:ChannelLogo Grid.Column="1" Width="40" Height="40" Url="{Binding Logo}" Title="{Binding Name}" />
+              <TextBlock Grid.Column="2" Text="{Binding Name}" Classes="body" VerticalAlignment="Center" Margin="10,0,4,0"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+            </Grid>
+            <Border Classes="skeleton" Height="12" Margin="60,0,40,0" IsVisible="{Binding !IsLoaded}" />
+            <c:GuideRowStrip Grid.Column="1" Programmes="{Binding Programmes}"
+                             ViewStart="{Binding $parent[ListBox].((vm:GuideViewModel)DataContext).ViewStart}"
+                             Now="{Binding $parent[ListBox].((vm:GuideViewModel)DataContext).Now}"
+                             Selection="{Binding $parent[ListBox].((vm:GuideViewModel)DataContext).SelectedProgramme}"
+                             IsSelectedRow="{Binding $parent[ListBoxItem].IsSelected}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <!-- No guide yet / empty category -->
+    <!-- On its own opaque card: the rows (and their now lines) stay visible behind it, so the text must not sit on them. -->
+    <Border x:Name="NoGuideCard" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32" Padding="32,24"
+            Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="10"
+            IsVisible="{Binding !HasGuide}">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="icon" FontSize="32" Text="{StaticResource IconGuide}" Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="No TV guide yet" Classes="subtitle" HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding StatusText}" Classes="secondary" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" />
+      </StackPanel>
+    </Border>
+    <TextBlock Grid.Row="2" Text="No channels in this category" Classes="secondary" HorizontalAlignment="Center" VerticalAlignment="Center"
+               IsVisible="{Binding IsListEmpty}" />
+
+    <Grid Grid.Row="3" ColumnDefinitions="220,*" Margin="6,0">
+      <ScrollBar x:Name="TimeScroll" Grid.Column="1" Orientation="Horizontal" Minimum="0" Maximum="{Binding MaxScrollMinutes}"
+                 Value="{Binding ScrollMinutes}" ViewportSize="180" SmallChange="30" LargeChange="180" AllowAutoHide="False"
+                 AutomationProperties.Name="Time" />
+    </Grid>
+  </Grid>
+</UserControl>
