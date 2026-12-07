@@ -5,8 +5,8 @@
 <p align="center">An IPTV player for Windows.</p>
 
 <p align="center">
-  <a href="https://github.com/chrispatsatzis/zapline/releases"><strong>Download for Windows</strong></a>
-  · <a href="#get-started">Get started</a>
+  <a href="https://github.com/chrispatsatzis/zapline/releases/latest/download/Zapline-win-Setup.exe"><strong>Download for Windows</strong></a>
+  · <a href="https://github.com/chrispatsatzis/zapline/releases/latest/download/Zapline-win-Portable.zip">Portable ZIP</a>
   · <a href="#build-from-source">Build from source</a>
 </p>
 
