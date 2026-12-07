@@ -10,10 +10,10 @@
     libmpv-2.dll and the Vulkan loader it imports (vulkan-1.dll) are fetched by scripts/fetch-libmpv.ps1 (Windows
     only). They flow to every referencing project's output.
   -->
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\lib\win-x64\libmpv-2.dll')">
+  <ItemGroup Condition="'$(BundlePlaybackEngine)' != 'false' and Exists('$(MSBuildThisFileDirectory)..\..\lib\win-x64\libmpv-2.dll')">
     <None Include="$(MSBuildThisFileDirectory)..\..\lib\win-x64\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\lib\win-x64\vulkan-1.dll')">
+  <ItemGroup Condition="'$(BundlePlaybackEngine)' != 'false' and Exists('$(MSBuildThisFileDirectory)..\..\lib\win-x64\vulkan-1.dll')">
     <None Include="$(MSBuildThisFileDirectory)..\..\lib\win-x64\vulkan-1.dll" Link="vulkan-1.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

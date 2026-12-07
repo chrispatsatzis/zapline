@@ -35,6 +35,11 @@ internal static class Program
 
         try
         {
+            if (OperatingSystem.IsWindows() && !PlaybackEngineSetup.EnsureInstalled(AppContext.BaseDirectory))
+            {
+                return 0;
+            }
+
             App.BeginPlayerCreation(); // overlaps libmpv's load and mpv_initialize with Avalonia's start-up
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }

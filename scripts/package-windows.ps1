@@ -16,20 +16,27 @@ function Invoke-Dotnet {
 
 Push-Location $root
 try {
-    & ./scripts/fetch-libmpv.ps1
     Invoke-Dotnet tool restore
     $publishArgs = @(
         'publish', 'src/Zapline.App', '-c', 'Release', '-r', 'win-x64', '--self-contained',
-        '-p:PublishReadyToRun=true', "-p:Version=$Version", '-o', $publish
+        '-p:PublishReadyToRun=true', '-p:BundlePlaybackEngine=false', "-p:Version=$Version", '-o', $publish
     )
     Invoke-Dotnet @publishArgs
 
-    foreach ($file in 'Zapline.exe', 'libmpv-2.dll', 'vulkan-1.dll', 'libEGL.dll', 'av_libglesv2.dll') {
+    foreach ($file in 'Zapline.exe', 'libEGL.dll', 'av_libglesv2.dll') {
         if (-not (Test-Path (Join-Path $publish $file) -PathType Leaf)) {
             throw "Published app is missing $file"
         }
     }
-    Copy-Item LICENSE -Destination $publish
+    foreach ($file in 'libmpv-2.dll', 'vulkan-1.dll') {
+        if (Get-ChildItem -LiteralPath $publish -Filter $file -File -Recurse) {
+            throw "Public Windows package unexpectedly contains $file"
+        }
+    }
+    Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination $publish
+    Copy-Item licenses -Destination $publish -Recurse
+    Copy-Item lib/libmpv.lock.json -Destination $publish
+    Copy-Item scripts/fetch-libmpv.ps1 -Destination (Join-Path $publish 'Install-PlaybackEngine.ps1')
 
     $packArgs = @(
         'tool', 'run', 'vpk', '--', 'pack', '--packId', 'Zapline', '--packVersion', $Version,

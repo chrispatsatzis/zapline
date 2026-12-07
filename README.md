@@ -26,7 +26,9 @@ Search works across channels, movies, and series. You can save favorites, hide c
 
 ## Get started
 
-Zapline runs on Windows x64. The first public download is pending, but you can [build the app](#build-from-source) today.
+Zapline runs on Windows x64. Get **Zapline-win-Setup.exe** from [Releases](https://github.com/chrispatsatzis/zapline/releases), or extract **Zapline-win-Portable.zip** and open **Zapline.exe**.
+
+The first time you open Zapline, it asks before downloading the playback engine from its upstream publishers. You’ll need an internet connection and a writable Zapline folder.
 
 On first launch, open an M3U file, paste a playlist URL, or sign in to your Xtream provider. If your provider gave you a separate guide URL, add it in Settings. Zapline uses your own sources. The screenshots use demo channels.
 
@@ -44,7 +46,7 @@ dotnet run --project src/Zapline.App -c Release
 To make the installer and portable ZIP, run the packaging script.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -Version 0.1.0-preview.1
+powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -Version 0.1.0-preview.3
 ```
 
 Packages are written to `artifacts/release/<version>/`. Local preview packages are unsigned and may trigger Windows SmartScreen.
@@ -53,4 +55,4 @@ If you develop in WSL, `scripts/win.sh` mirrors the checkout to `C:\dev\zapline`
 
 ## License
 
-Zapline is licensed under [GPL-3.0-or-later](LICENSE). Playback uses libmpv. The pinned Windows builds of libmpv and the Vulkan loader are recorded in [the native dependency lock file](lib/libmpv.lock.json).
+Zapline is licensed under [GPL-3.0-or-later](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for what the Windows package includes and where the playback downloads come from.

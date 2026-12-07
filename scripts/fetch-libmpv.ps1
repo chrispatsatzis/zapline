@@ -4,11 +4,15 @@
 #   - vulkan-1.dll (the Khronos Vulkan loader, LunarG runtime build). libmpv-2.dll hard-imports it, so without a
 #     bundled copy libmpv fails to load on machines that have no Vulkan driver installed (VMs, RDP, CI runners).
 #     Windows searches the application directory before System32, so this copy is the one that gets loaded.
+param(
+    [string]$LockFile = (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\libmpv.lock.json'),
+    [string]$DestinationDirectory = (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\win-x64')
+)
+
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$root = Split-Path -Parent $PSScriptRoot
-$lock = Get-Content (Join-Path $root 'lib\libmpv.lock.json') -Raw | ConvertFrom-Json
-$destDir = Join-Path $root 'lib\win-x64'
+$lock = Get-Content -LiteralPath $LockFile -Raw | ConvertFrom-Json
+$destDir = $DestinationDirectory
 New-Item -ItemType Directory -Force $destDir | Out-Null
 
 function Get-Sha256([string]$Path) {
@@ -16,11 +20,14 @@ function Get-Sha256([string]$Path) {
 }
 
 function Save-Download([string]$Url, [string]$Path) {
-    $partial = "$Path.partial"
-    Remove-Item $partial -Force -ErrorAction SilentlyContinue
+    $partial = "$Path.$([guid]::NewGuid().ToString('N')).partial"
     Write-Host "Downloading $Url"
-    Invoke-WebRequest -Uri $Url -OutFile $partial -UseBasicParsing
-    Move-Item -Path $partial -Destination $Path -Force
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $partial -UseBasicParsing
+        Move-Item -LiteralPath $partial -Destination $Path -Force
+    } finally {
+        Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # Returns the path of a verified copy of the archive in %TEMP% (cached copies are re-downloaded once on mismatch).
@@ -54,29 +61,34 @@ function Install-Pinned([string]$Name, $Pin, [string]$DllName, [string]$StampNam
 
     $archive = Get-VerifiedArchive $Pin.url $Pin.file $Pin.sha256
 
-    # Never leave a stale DLL or stamp behind if extraction fails midway.
-    Remove-Item $dll, $stamp -Force -ErrorAction SilentlyContinue
-    & $Extract $archive $dll
-    if (-not (Test-Path $dll)) { throw "$DllName was not found in $($Pin.file)" }
-    if ($Pin.dllSha256 -and (Get-Sha256 $dll) -ne $Pin.dllSha256) {
-        Remove-Item $dll -Force
-        throw "SHA-256 mismatch for $DllName extracted from $($Pin.file): expected $($Pin.dllSha256)"
+    $staging = Join-Path $destDir ".playback-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Path $staging | Out-Null
+    $stagedDll = Join-Path $staging $DllName
+    try {
+        & $Extract $archive $stagedDll
+        if (-not (Test-Path $stagedDll)) { throw "$DllName was not found in $($Pin.file)" }
+        if ($Pin.dllSha256 -and (Get-Sha256 $stagedDll) -ne $Pin.dllSha256) {
+            throw "SHA-256 mismatch for $DllName extracted from $($Pin.file): expected $($Pin.dllSha256)"
+        }
+        Move-Item -LiteralPath $stagedDll -Destination $dll -Force
+        Set-Content -LiteralPath $stamp -Value $Pin.sha256 -NoNewline
+    } finally {
+        Remove-Item -LiteralPath $staging -Recurse -Force
     }
-
-    Set-Content -Path $stamp -Value $Pin.sha256 -NoNewline
     Remove-Item $archive -Force
     Write-Host "$Name ready: $dll"
 }
 
 Install-Pinned 'libmpv' $lock 'libmpv-2.dll' 'libmpv.sha256' {
     param($archive, $dll)
+    $extractDirectory = Split-Path -Parent $dll
     $sevenZip = Get-Command 7z -ErrorAction SilentlyContinue
     if ($sevenZip) {
-        & $sevenZip.Source e $archive "-o$destDir" 'libmpv-2.dll' -y | Out-Null
+        & $sevenZip.Source e $archive "-o$extractDirectory" 'libmpv-2.dll' -y | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
     } else {
         # Windows' bundled tar (libarchive) reads 7z archives.
-        tar -xf $archive -C $destDir 'libmpv-2.dll'
+        tar -xf $archive -C $extractDirectory 'libmpv-2.dll'
         if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
     }
 }
