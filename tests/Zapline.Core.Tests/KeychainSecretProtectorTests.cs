@@ -1,12 +1,21 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using Zapline.Core.Models;
 using Zapline.Core.Profiles;
+using Zapline.Core.Tests.Fixtures;
 
 namespace Zapline.Core.Tests;
 
 public sealed class KeychainSecretProtectorTests
 {
     private static byte[] NewKey() => RandomNumberGenerator.GetBytes(32);
+
+    private static string Altered(string blob, Index at)
+    {
+        var bytes = Convert.FromBase64String(blob);
+        bytes[at] ^= 1;
+        return Convert.ToBase64String(bytes);
+    }
 
     [Fact]
     public void RoundTrips_WithoutPlaintext_AndANewNonceEachTime()
@@ -53,7 +62,7 @@ public sealed class KeychainSecretProtectorTests
             _ => throw new CryptographicException("asked again after the key was read"),
         });
 
-        Assert.ThrowsAny<CryptographicException>(() => protector.Unprotect(blob));
+        Assert.Throws<SecretsUnavailableException>(() => protector.Unprotect(blob));
         Assert.Equal("s3cret", protector.Unprotect(blob)); // asks again, gets it
         Assert.Equal("s3cret", protector.Unprotect(blob)); // cached: no third keychain call
         Assert.Equal(2, calls);
@@ -62,17 +71,39 @@ public sealed class KeychainSecretProtectorTests
     [Fact]
     public void Unprotect_Throws_CryptographicException_ForEveryFailure()
     {
-        var blob = new KeychainSecretProtector(_ => NewKey()).Protect("s3cret");
-        var bytes = Convert.FromBase64String(blob);
-        bytes[^1] ^= 1;
-        var tampered = Convert.ToBase64String(bytes);
+        var key = NewKey();
+        var blob = new KeychainSecretProtector(_ => key).Protect("s3cret");
+        var sameKey = new KeychainSecretProtector(_ => key);
 
         Assert.ThrowsAny<CryptographicException>(() => new KeychainSecretProtector(_ => NewKey()).Unprotect(blob)); // another key
         Assert.ThrowsAny<CryptographicException>(() => new KeychainSecretProtector(_ => null).Unprotect(blob)); // no key at all
-        Assert.ThrowsAny<CryptographicException>(() => new KeychainSecretProtector(_ => NewKey()).Unprotect(tampered));
+        Assert.ThrowsAny<CryptographicException>(() => sameKey.Unprotect(Altered(blob, ^1))); // ciphertext changed
+        Assert.ThrowsAny<CryptographicException>(() => sameKey.Unprotect(Altered(blob, 1)));  // nonce changed
+        Assert.ThrowsAny<CryptographicException>(() => sameKey.Unprotect(Altered(blob, 0)));  // another format version
         Assert.ThrowsAny<CryptographicException>(() => new KeychainSecretProtector(_ => NewKey()).Unprotect("not base64!"));
         Assert.ThrowsAny<CryptographicException>(() => new KeychainSecretProtector(_ => NewKey()).Unprotect("bm90IGRwYXBp")); // short
         Assert.ThrowsAny<CryptographicException>(() => new KeychainSecretProtector(_ => new byte[16]).Protect("x")); // wrong size
+    }
+
+    [Fact]
+    public void A_DeniedThenAllowedKeychainPrompt_DuringASync_KeepsTheStoredStreamCredentials()
+    {
+        using var dir = new TempDir();
+        var paths = new AppPaths(dir.Path, false);
+        var key = NewKey();
+        var profile = ProfileStoreTests.Xtream();
+        var first = ProfileStore.Load(paths, new KeychainSecretProtector(_ => key));
+        first.Add(profile, ProfileSecrets.None);
+        first.MergeStreamCredentials(profile.Id, [new StreamCredential("a", "1")]);
+
+        // After a restart: the first keychain read is denied, the next one would be allowed. The sync fails instead of
+        // starting the stored pairs over with only the new one.
+        var calls = 0;
+        var deniedOnce = new KeychainSecretProtector(_ => ++calls == 1 ? throw new CryptographicException("denied") : key);
+        var store = ProfileStore.Load(paths, deniedOnce);
+
+        Assert.Throws<SecretsUnavailableException>(() => store.MergeStreamCredentials(profile.Id, [new StreamCredential("c", "3")]));
+        Assert.Equal([new StreamCredential("a", "1")], store.GetSecrets(profile).StreamCredentials);
     }
 
     [Fact]

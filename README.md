@@ -99,7 +99,7 @@ To make `Zapline.app`, packed as a DMG and a ZIP, run the packaging script.
 scripts/package-macos.sh 0.1.0-preview.3
 ```
 
-Packages are written to `artifacts/release/<version>/`. To install, open the DMG and drag Zapline to Applications. The app includes the .NET runtime but not libmpv, so every Mac that runs it needs `brew install mpv`; without it, Zapline shows an alert at launch. The app is ad-hoc signed and not notarized, so open a copy downloaded from the internet with Control-click > Open the first time.
+Packages are written to `artifacts/release/<version>/`. To install, open the DMG and drag Zapline to Applications. The app includes the .NET runtime but not libmpv, so every Mac that runs it needs `brew install mpv`; without it, Zapline shows an alert at launch. The app is ad-hoc signed and not notarized, so the first time you open a copy downloaded from the internet, macOS blocks it: choose **Open Anyway** in System Settings > Privacy & Security (on macOS 14 and earlier, Control-click the app and choose Open).
 
 If you develop in WSL, `scripts/win.sh` mirrors the checkout to `C:\dev\zapline` and runs the command you give it with the Windows toolchain. Fetch the native DLLs on the Windows side once, and again if the lock file changes. You can also build and run the cross-platform tests on Linux.
 

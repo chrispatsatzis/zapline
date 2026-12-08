@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Zapline.app's Info.plist. scripts/package-macos.sh fills in the @...@ values. -->
+<!-- Zapline.app's Info.plist. scripts/package-macos.sh fills in @SHORT_VERSION@. -->
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
@@ -21,8 +21,6 @@
   <string>@SHORT_VERSION@</string>
   <key>CFBundleVersion</key>
   <string>@SHORT_VERSION@</string>
-  <key>ZaplineVersion</key>
-  <string>@VERSION@</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSApplicationCategoryType</key>

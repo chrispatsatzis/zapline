@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Zapline.Player.Mpv;
 
 namespace Zapline.App;
@@ -70,6 +71,7 @@ internal static class PlaybackEngineSetup
     /// macOS: like the Windows packages, Zapline.app carries no libmpv; it and a source build use Homebrew's (MpvLibrary
     /// lists where it looks). When none loads, say so in a native alert instead of failing later inside the player.
     /// </summary>
+    [SupportedOSPlatform("macos")]
     public static bool EnsureLoadable()
     {
         if (MpvLibrary.TryLoad() is not { } error)
@@ -84,8 +86,8 @@ internal static class PlaybackEngineSetup
             // The text goes in as arguments, never into the script, so nothing in it needs escaping.
             "-e", "on run argv", "-e", "display alert (item 1 of argv) message (item 2 of argv) as critical", "-e", "end run",
             "Zapline can't start playback",
-            "Zapline plays video with libmpv, which wasn't found. Install it with Homebrew (brew install mpv), then open "
-            + "Zapline again.\n\n" + error,
+            "Zapline plays video with libmpv, which couldn't be loaded. Install or update it with Homebrew "
+            + "(brew install mpv), then open Zapline again.\n\n" + error,
         })
         {
             startInfo.ArgumentList.Add(argument);

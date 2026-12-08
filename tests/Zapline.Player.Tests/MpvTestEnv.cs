@@ -40,9 +40,14 @@ internal static class MpvTestEnv
 
     private static string? TryLoad()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            return MpvLibrary.TryLoad(); // libmpv.2.dylib, found the way the player finds it
+        }
+
         if (!OperatingSystem.IsWindows())
         {
-            return MpvLibrary.TryLoad(); // libmpv.2.dylib / libmpv.so.2, found the way the player finds it
+            return "the libmpv tests run on Windows and macOS only";
         }
 
         try

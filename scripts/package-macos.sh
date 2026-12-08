@@ -4,9 +4,10 @@
 #   scripts/package-macos.sh 0.1.0-preview.3            # for this Mac's architecture
 #   scripts/package-macos.sh 0.1.0-preview.3 osx-x64    # for Intel Macs
 #
-# The app carries its own .NET runtime and is ad-hoc signed, not notarized: a copy downloaded from the internet must be
-# opened with Control-click > Open the first time. Like the Windows packages, it doesn't contain libmpv. Zapline loads
-# Homebrew's (brew install mpv) and shows an alert at launch when there is none.
+# The app carries its own .NET runtime and is ad-hoc signed, not notarized: the first time, a copy downloaded from the
+# internet opens only after Open Anyway in System Settings > Privacy & Security (Control-click > Open before macOS 15).
+# Like the Windows packages, it doesn't contain libmpv. Zapline loads Homebrew's (brew install mpv) and shows an alert at
+# launch when there is none.
 set -euo pipefail
 
 VERSION="${1:?usage: scripts/package-macos.sh <version> [osx-arm64|osx-x64]}"
@@ -43,7 +44,7 @@ fi
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R "$WORK/publish/." "$APP/Contents/MacOS/"
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/${VERSION%%-*}/g" "$ROOT/scripts/macos/Info.plist" > "$APP/Contents/Info.plist"
+sed -e "s/@SHORT_VERSION@/${VERSION%%-*}/g" "$ROOT/scripts/macos/Info.plist" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/"
 cp -R "$ROOT/licenses" "$APP/Contents/Resources/"

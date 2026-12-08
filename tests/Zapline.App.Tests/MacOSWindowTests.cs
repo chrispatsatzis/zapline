@@ -11,6 +11,24 @@ namespace Zapline.App.Tests;
 /// <summary>What differs on macOS: ⌘ as the command key, and a fullscreen the user asks for (the green button).</summary>
 public sealed class MacOSWindowTests
 {
+    [Fact]
+    public void TheCommandKey_IsCtrl_AndOnMacOSAlsoCmd()
+    {
+        var mac = OperatingSystem.IsMacOS();
+
+        Assert.True(Shortcut.IsCommand(KeyModifiers.Control));
+        Assert.Equal(mac, Shortcut.IsCommand(KeyModifiers.Meta));
+        Assert.True(Shortcut.IsCommand(KeyModifiers.Control | KeyModifiers.Shift, KeyModifiers.Shift)); // Ctrl+Shift+S
+        Assert.Equal(mac, Shortcut.IsCommand(KeyModifiers.Meta | KeyModifiers.Shift, KeyModifiers.Shift)); // ⌘⇧S
+        Assert.False(Shortcut.IsCommand(KeyModifiers.Control | KeyModifiers.Shift)); // exactly: Ctrl+Shift+F isn't Ctrl+F
+        Assert.False(Shortcut.IsCommand(KeyModifiers.Control | KeyModifiers.Meta));
+        Assert.False(Shortcut.IsCommand(KeyModifiers.None));
+
+        Assert.True(Shortcut.HasCommand(KeyModifiers.Control | KeyModifiers.Shift)); // Ctrl+Enter in search: fullscreen
+        Assert.Equal(mac, Shortcut.HasCommand(KeyModifiers.Meta | KeyModifiers.Shift)); // ⌘↩
+        Assert.False(Shortcut.HasCommand(KeyModifiers.Shift | KeyModifiers.Alt));
+    }
+
     [AvaloniaFact]
     public async Task CmdF_OpensSearch_AndCmd7_OpensSettings_OnMacOS()
     {

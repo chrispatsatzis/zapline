@@ -439,9 +439,9 @@ public sealed class ProfileStore : IAudioSettings
                     merged = JsonSerializer.Deserialize<List<StreamCredential>>(json, Json) ?? [];
                 }
             }
-            catch (Exception ex) when (ex is CryptographicException or JsonException)
+            catch (Exception ex) when (ex is CryptographicException and not SecretsUnavailableException or JsonException)
             {
-                merged = [];
+                merged = []; // unreadable for good (another user or machine): start over. A passing failure propagates.
             }
 
             var before = merged.Count;

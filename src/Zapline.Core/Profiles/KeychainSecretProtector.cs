@@ -8,12 +8,13 @@ namespace Zapline.Core.Profiles;
 /// macOS counterpart of <see cref="DpapiSecretProtector"/>: AES-256-GCM, with a random key kept in the user's login keychain
 /// (a generic password, service "Zapline", account "settings-key"). Base64 in settings.json, like DPAPI's output: a copied
 /// settings.json is useless without the keychain it came from. Unprotect throws CryptographicException when the key is gone
-/// or access to it was denied, which ProfileStore turns into "credentials needed".
+/// or access to it was denied (<see cref="SecretsUnavailableException"/>), which ProfileStore turns into "credentials
+/// needed".
 /// </summary>
 public sealed class KeychainSecretProtector : ISecretProtector
 {
-    public const string Service = "Zapline";
-    public const string Account = "settings-key";
+    private const string Service = "Zapline";
+    private const string Account = "settings-key";
 
     private const byte Version = 1;
     private const int KeySize = 32;
@@ -77,9 +78,10 @@ public sealed class KeychainSecretProtector : ISecretProtector
     /// <summary>
     /// One keychain read per process: every read of an item the app didn't create can prompt the user. Unlike DPAPI's, a
     /// keychain failure can be temporary (a denied prompt, a locked keychain), so failures are never remembered, and only
-    /// "no such item" makes a new key (MacKeychain.GetOrCreateKey). Once read, the key stays cached: a later Unprotect in
-    /// this process can't fail on the keychain, so ProfileStore's "can't decrypt, start over" paths (MergeStreamCredentials)
-    /// never discard stored values because of a passing keychain problem.
+    /// "no such item" makes a new key (MacKeychain.GetOrCreateKey). A failed read throws
+    /// <see cref="SecretsUnavailableException"/>, which ProfileStore's "can't decrypt, start over" path
+    /// (MergeStreamCredentials) doesn't take: otherwise a denied prompt followed by an allowed one would replace the stored
+    /// values. Once read, the key stays cached for the process.
     /// </summary>
     private byte[]? Key(bool create)
     {
@@ -87,7 +89,16 @@ public sealed class KeychainSecretProtector : ISecretProtector
         {
             if (_key is null)
             {
-                var key = _loadKey(create);
+                byte[]? key;
+                try
+                {
+                    key = _loadKey(create);
+                }
+                catch (CryptographicException ex)
+                {
+                    throw new SecretsUnavailableException(ex.Message, ex);
+                }
+
                 if (key is { Length: not KeySize })
                 {
                     throw new CryptographicException($"The keychain's settings key is {key.Length} bytes, not {KeySize}.");

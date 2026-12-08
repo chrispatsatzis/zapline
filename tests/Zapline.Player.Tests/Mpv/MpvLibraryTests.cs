@@ -5,7 +5,7 @@ namespace Zapline.Player.Tests.Mpv;
 public sealed class MpvLibraryTests
 {
     [Fact]
-    public void MacOS_LooksBesideTheApp_ThenInTheBundle_ThenInHomebrew()
+    public void MacOS_LooksBesideTheApp_ThenInTheBundle_ThenInHomebrew_AndNeverInTheCurrentDirectory()
     {
         Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS search order");
 
@@ -18,7 +18,6 @@ public sealed class MpvLibraryTests
                 "/opt/homebrew/lib/libmpv.2.dylib",
                 "/usr/local/lib/libmpv.2.dylib",
                 "/opt/local/lib/libmpv.2.dylib",
-                "libmpv.2.dylib",
             ],
             candidates);
     }
@@ -29,5 +28,25 @@ public sealed class MpvLibraryTests
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows search order");
 
         Assert.Empty(MpvLibrary.Candidates(@"C:\Zapline\current\"));
+    }
+
+    [Fact]
+    public void TryLoad_SaysWhyAFoundCopyFailed_OrWhereItLooked()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS only: elsewhere the default probing finds libmpv");
+        var dir = Directory.CreateTempSubdirectory("zapline-mpv-").FullName;
+        try
+        {
+            var broken = Path.Combine(dir, "libmpv.2.dylib");
+            File.WriteAllText(broken, "not a library");
+            var missing = Path.Combine(dir, "absent", "libmpv.2.dylib");
+
+            Assert.Contains(broken, MpvLibrary.TryLoad([missing, broken])); // the loader's own reason, for the copy that exists
+            Assert.Equal($"There is no libmpv in {missing}.", MpvLibrary.TryLoad([missing]));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }
