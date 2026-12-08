@@ -145,7 +145,8 @@ public sealed class SearchViewModelTests
         await TestCatalog.SettleAsync();
 
         AssertNoDatabaseFiles(firstFile);
-        Assert.True(lib.Shell.BannerText is null);
+        // No error. The second profile's first sync may have finished meanwhile and said so ("Updated · ..."), which is fine.
+        Assert.False(lib.Shell is { BannerText: not null, BannerIsError: true }, $"error banner: {lib.Shell.BannerText}");
     }
 
     /// <summary>Review M13: the OPEN source is deleted while its index is still building, through the one delete path.</summary>
