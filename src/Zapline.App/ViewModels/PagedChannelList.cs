@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Specialized;
 using Zapline.Core.Models;
 using Zapline.Core.Storage;
 
@@ -11,10 +12,10 @@ namespace Zapline.App.ViewModels;
 /// ListBox selection is never disturbed. Enumeration does not trigger loads. UI thread only.
 /// Stored logo URLs may hold credential placeholders; <c>resolveLogo</c> turns them into fetchable URLs.
 /// </summary>
-public sealed class PagedChannelList : IList, IReadOnlyList<ChannelItem>
+public sealed class PagedChannelList : IList, IReadOnlyList<ChannelItem>, INotifyCollectionChanged
 {
     public const int DefaultPageSize = 200;
-    private readonly ChannelItem?[] _items;
+    private ChannelItem?[] _items;
     private readonly Func<int, int, CancellationToken, Task<IReadOnlyList<ChannelSummary>>> _fetch;
     private readonly int _pageSize;
     private readonly Func<string?, string?>? _resolveLogo;
@@ -23,6 +24,7 @@ public sealed class PagedChannelList : IList, IReadOnlyList<ChannelItem>
     private readonly Func<IReadOnlyCollection<string>, CancellationToken, Task<IReadOnlyDictionary<string, ProgrammeInfo>>>? _fetchNow;
     private readonly Func<DateTimeOffset> _now;
     private string? _playingKey;
+    private int _generation; // bumped by an in-place refresh: page loads started before it are dropped
 
     public PagedChannelList(ChannelQuery query, int count,
         Func<int, int, CancellationToken, Task<IReadOnlyList<ChannelSummary>>> fetch, int pageSize = DefaultPageSize,
@@ -40,6 +42,9 @@ public sealed class PagedChannelList : IList, IReadOnlyList<ChannelItem>
     }
 
     public ChannelQuery Query { get; }
+
+    /// <summary>Raised only by <see cref="ApplyRefresh"/>: rows added or removed at the end after an in-place refresh.</summary>
+    public event NotifyCollectionChangedEventHandler? CollectionChanged;
 
     public int Count => _items.Length;
 
@@ -156,6 +161,7 @@ public sealed class PagedChannelList : IList, IReadOnlyList<ChannelItem>
 
     private async Task LoadPageAsync(int page)
     {
+        var generation = _generation;
         var offset = page * _pageSize;
         var limit = Math.Min(_pageSize, _items.Length - offset);
         IReadOnlyList<ChannelSummary> rows;
@@ -169,13 +175,17 @@ public sealed class PagedChannelList : IList, IReadOnlyList<ChannelItem>
         }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            _pages.Remove(page); // transient (e.g. busy during a swap): the next access retries
+            if (generation == _generation)
+            {
+                _pages.Remove(page); // transient (e.g. busy during a swap): the next access retries
+            }
+
             return;
         }
 
-        if (_cts.IsCancellationRequested)
+        if (_cts.IsCancellationRequested || generation != _generation)
         {
-            return;
+            return; // superseded: an in-place refresh re-reads this page
         }
 
         for (var i = 0; i < rows.Count && offset + i < _items.Length; i++)
@@ -190,6 +200,86 @@ public sealed class PagedChannelList : IList, IReadOnlyList<ChannelItem>
         }
 
         PageLoaded?.Invoke(Enumerable.Range(offset, Math.Min(rows.Count, _items.Length - offset)).Select(GetOrCreate).ToArray());
+    }
+
+    /// <summary>The new data for the pages that were loaded, read off the UI thread and waiting for <see cref="ApplyRefresh"/>.</summary>
+    public sealed record PendingRefresh(int Count, IReadOnlyList<(int Offset, IReadOnlyList<ChannelSummary> Rows)> Pages);
+
+    /// <summary>
+    /// First half of an in-place refresh (the catalog changed under a list that must stay on screen): re-reads, in
+    /// <paramref name="newCount"/> terms, every page that was loaded or requested. Touches nothing; null when the list was cancelled.
+    /// </summary>
+    public async Task<PendingRefresh?> PrepareRefreshAsync(int newCount, CancellationToken ct)
+    {
+        if (_cts.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        var fetched = new List<(int, IReadOnlyList<ChannelSummary>)>();
+        foreach (var page in _pages.Keys.Where(p => p * _pageSize < newCount).Order().ToArray())
+        {
+            var offset = page * _pageSize;
+            fetched.Add((offset, await _fetch(offset, Math.Min(_pageSize, newCount - offset), ct)));
+        }
+
+        return _cts.IsCancellationRequested ? null : new PendingRefresh(newCount, fetched);
+    }
+
+    /// <summary>
+    /// Second half, synchronous on the UI thread: every row keeps its item (so realized rows only update their text, and
+    /// nothing is re-realized), the loaded pages are refilled from <paramref name="refresh"/>, and rows past the old or
+    /// new end are added or removed with one collection change.
+    /// </summary>
+    public void ApplyRefresh(PendingRefresh refresh)
+    {
+        if (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _generation++;
+        var loaded = refresh.Pages.Select(p => p.Offset / _pageSize).ToHashSet();
+        var inFlight = _pages.Keys.Where(p => !loaded.Contains(p) && p * _pageSize < refresh.Count).ToArray();
+        _pages.Clear();
+        var old = _items.Length;
+        NotifyCollectionChangedEventArgs? change = null;
+        if (refresh.Count < old)
+        {
+            var removed = Enumerable.Range(refresh.Count, old - refresh.Count).Select(GetOrCreate).ToList();
+            Array.Resize(ref _items, refresh.Count);
+            change = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, removed, refresh.Count);
+        }
+        else if (refresh.Count > old)
+        {
+            Array.Resize(ref _items, refresh.Count);
+            change = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add,
+                Enumerable.Range(old, refresh.Count - old).Select(GetOrCreate).ToList(), old);
+        }
+
+        foreach (var (offset, rows) in refresh.Pages)
+        {
+            for (var i = 0; i < rows.Count && offset + i < _items.Length; i++)
+            {
+                GetOrCreate(offset + i).Fill(rows[i], _playingKey, _resolveLogo is null ? rows[i].Logo : _resolveLogo(rows[i].Logo));
+            }
+
+            _pages[offset / _pageSize] = Task.CompletedTask;
+            if (_fetchNow is not null)
+            {
+                _ = FillNowAsync(Enumerable.Range(offset, Math.Min(rows.Count, _items.Length - offset)).Select(GetOrCreate).ToArray());
+            }
+        }
+
+        if (change is not null)
+        {
+            CollectionChanged?.Invoke(this, change);
+        }
+
+        foreach (var page in inFlight)
+        {
+            _ = EnsurePageAsync(page * _pageSize); // requested while the refresh was read: load it again, from the new data
+        }
     }
 
     /// <summary>The rows filled so far (never creates skeletons, unlike enumerating the list).</summary>

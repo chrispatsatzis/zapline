@@ -163,13 +163,21 @@ public sealed partial class LiveViewModel : ObservableObject, IDisposable
             return;
         }
 
-        Channels?.Cancel(); // the old list's in-flight pages must not fill rows of a superseded catalog
+        // While a stream plays the list on screen is updated in place (a new list makes the panel realize a whole viewport
+        // of rows: a UI stall that drops video frames). Otherwise the old list's in-flight pages must not fill rows of a
+        // superseded catalog.
+        var inPlace = Player.HasStream && Channels is { IsCancelled: false };
+        if (!inPlace)
+        {
+            Channels?.Cancel();
+        }
+
         var categoryKey = SelectedCategory?.Key ?? CategoryItem.AllKey;
         var channelKey = SelectedChannel?.Key;
         _refreshing = true;
         try
         {
-            await LoadCategoriesAsync(categoryKey, channelKey);
+            await LoadCategoriesAsync(categoryKey, channelKey, inPlace);
         }
         finally
         {
@@ -475,7 +483,7 @@ public sealed partial class LiveViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task LoadCategoriesAsync(string selectKey, string? keepChannelKey)
+    private async Task LoadCategoriesAsync(string selectKey, string? keepChannelKey, bool inPlace = false)
     {
         var generation = ++_categoriesGeneration;
         IsCategoriesLoading = true;
@@ -532,10 +540,10 @@ public sealed partial class LiveViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await ReloadListAsync(keepChannelKey, debounce: false);
+        await ReloadListAsync(keepChannelKey, debounce: false, inPlace);
     }
 
-    private async Task ReloadListAsync(string? keepKey, bool debounce)
+    private async Task ReloadListAsync(string? keepKey, bool debounce, bool inPlace = false)
     {
         _listCts?.Cancel();
         var cts = _listCts = new CancellationTokenSource();
@@ -553,6 +561,12 @@ public sealed partial class LiveViewModel : ObservableObject, IDisposable
             }
 
             var query = category.Query.WithFilter(FilterText);
+            if (inPlace && Channels is { IsCancelled: false, Count: > 0 } current && current.Query == query
+                && await RefreshInPlaceAsync(current, category, query, keepKey, ct))
+            {
+                return;
+            }
+
             IsListLoading = true;
             var pre = _prefetch is { } p && p.Query == query ? p : null; // the first load's head start, used once
             _prefetch = null;
@@ -615,6 +629,51 @@ public sealed partial class LiveViewModel : ObservableObject, IDisposable
                 ShowLoadFailure();
             }
         }
+    }
+
+    /// <summary>
+    /// The same list after a sync, while a channel plays: the rows are updated where they are (no new list, no re-realized
+    /// rows), the selection follows its channel, the scroll position stays. False when the list can't be kept (it was
+    /// cancelled, or the new one is empty): the caller then replaces it as usual.
+    /// </summary>
+    private async Task<bool> RefreshInPlaceAsync(PagedChannelList shown, CategoryItem category, ChannelQuery query, string? keepKey, CancellationToken ct)
+    {
+        var count = await _repo.CountAsync(query, ct);
+        if (count == 0)
+        {
+            return false;
+        }
+
+        var pending = await shown.PrepareRefreshAsync(count, ct);
+        var keepIndex = pending is null || keepKey is null ? -1 : await _repo.IndexOfAsync(query, keepKey, ct);
+        ct.ThrowIfCancellationRequested();
+        if (pending is null || _disposed || !ReferenceEquals(Channels, shown) || shown.IsCancelled)
+        {
+            return false;
+        }
+
+        _suppressPreview = true;
+        try
+        {
+            shown.ApplyRefresh(pending);
+            var wanted = keepIndex >= 0 && keepIndex < shown.Count ? shown[keepIndex] : null;
+            if (!ReferenceEquals(SelectedChannel, wanted))
+            {
+                SelectedChannel = wanted;
+            }
+        }
+        finally
+        {
+            _suppressPreview = false;
+        }
+
+        _prefetch = null;
+        ListTitle = category.Name;
+        ListCountText = count == 1 ? "1 channel" : string.Create(CultureInfo.CurrentCulture, $"{count:N0} channels");
+        SetEmptyState(category, count);
+        IsListLoading = false;
+        Forget(ArmGuideTickAsync());
+        return true;
     }
 
     /// <summary>The catalog couldn't be read (busy during a swap, closed): say so and allow a retry.</summary>

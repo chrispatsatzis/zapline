@@ -131,6 +131,11 @@
   <Style Selector="Border.skeleton">
     <Setter Property="Background" Value="{StaticResource SkeletonBrush}" />
     <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Opacity" Value="0.7" />
+  </Style>
+  <!-- The pulse is an infinite animation: it would delay every composed video frame, so it runs only while nothing plays
+       (MainWindow carries the "playing" class while a stream is loaded); then the skeleton is static. -->
+  <Style Selector="Window:not(.playing) Border.skeleton">
     <Style.Animations>
       <Animation Duration="0:0:1.1" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
         <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.45" /></KeyFrame>

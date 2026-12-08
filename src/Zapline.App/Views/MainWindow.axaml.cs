@@ -78,6 +78,7 @@ public sealed partial class MainWindow : Window
         }
 
         _shell = DataContext as ShellViewModel;
+        UpdatePlayingClass();
         if (_shell is not null)
         {
             _refresh.Invalidate(); // a new player: tell it the refresh rate again
@@ -230,10 +231,22 @@ public sealed partial class MainWindow : Window
         VideoFrame.CornerRadius = fullscreen || vodView ? default : new CornerRadius(8);
     }
 
+    /// <summary>
+    /// The "playing" class (a stream is loaded, live or VOD) switches the infinite UI animations off: they would put every
+    /// composed video frame behind the next animation tick.
+    /// </summary>
+    private void UpdatePlayingClass() => Classes.Set("playing", _shell?.Player.HasStream == true);
+
     private void OnPlayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_shell is null)
         {
+            return;
+        }
+
+        if (e.PropertyName == nameof(PlayerViewModel.HasStream))
+        {
+            UpdatePlayingClass();
             return;
         }
 

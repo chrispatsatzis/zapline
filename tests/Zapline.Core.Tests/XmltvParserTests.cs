@@ -174,6 +174,41 @@ public sealed class XmltvParserTests
     }
 
     [Fact]
+    public async Task Texts_SplitAcrossReadChunks_KeepEveryCharacter_AndTrimOnlyTheEnds()
+    {
+        // The reader hands text over in 1024-char chunks: put whitespace, an entity and a CDATA section across those boundaries.
+        var lead = new string(' ', 1500);
+        var body = new string('a', 1020) + "&amp;" + new string('b', 1020) + "<![CDATA[" + new string('c', 1100) + "]]>" + new string('d', 30);
+        var trail = new string(' ', 1500);
+        var xml = XmltvFixture.Header
+                  + "<programme start=\"" + XmltvFixture.Stamp(Noon) + "\" stop=\"" + XmltvFixture.Stamp(Noon.AddHours(1)) + "\" channel=\"a\">"
+                  + "<title>" + lead + "T" + trail + "</title><desc>" + lead + body + trail + "</desc></programme>\n"
+                  + XmltvFixture.Footer;
+
+        var p = Assert.Single((await Parse(xml)).Handler.Programmes);
+
+        Assert.Equal("T", p.Title);
+        Assert.Equal(2000, p.Description!.Length); // capped (the full text is 3171 chars)
+        Assert.StartsWith(new string('a', 1020) + "&" + new string('b', 979), p.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALongTextDoesNotLeakIntoTheNextOne_WhenTheBuilderIsReused()
+    {
+        var xml = XmltvFixture.Header
+                  + XmltvFixture.Programme("a", XmltvFixture.Stamp(Noon), XmltvFixture.Stamp(Noon.AddHours(1)), new string('t', 1000), new string('d', 5000))
+                  + XmltvFixture.Programme("a", XmltvFixture.Stamp(Noon.AddHours(1)), XmltvFixture.Stamp(Noon.AddHours(2)), "Short", "  tiny  ")
+                  + XmltvFixture.Programme("a", XmltvFixture.Stamp(Noon.AddHours(2)), XmltvFixture.Stamp(Noon.AddHours(3)), "Other", "")
+                  + XmltvFixture.Footer;
+
+        var (h, _) = await Parse(xml);
+
+        Assert.Equal(3, h.Programmes.Count);
+        Assert.Equal(("Short", "tiny"), (h.Programmes[1].Title, h.Programmes[1].Description));
+        Assert.Equal(("Other", null), (h.Programmes[2].Title, h.Programmes[2].Description));
+    }
+
+    [Fact]
     public async Task CutOffDocument_DeliversWhatCameBefore_ThenThrows()
     {
         var xml = XmltvFixture.Generate(3, Noon, 10);

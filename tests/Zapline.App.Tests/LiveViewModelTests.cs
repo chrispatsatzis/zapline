@@ -367,6 +367,88 @@ public sealed class LiveViewModelTests
         Assert.All(flags, f => Assert.False(f));
     }
 
+    private static async Task Rewrite(TestCatalog cat, IEnumerable<int> ids)
+    {
+        var sb = new System.Text.StringBuilder("#EXTM3U\n");
+        foreach (var i in ids)
+        {
+            sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"#EXTINF:-1 group-title=\"Group {i % 3}\",Channel {i}\nhttp://h/live/u/p/{1000 + i}.ts\n");
+        }
+
+        await File.WriteAllTextAsync(cat.PlaylistPath, sb.ToString());
+        await cat.Sync.SyncAsync(cat.Profile, null, default);
+    }
+
+    [AvaloniaFact]
+    public async Task ASyncWhileAChannelPlays_UpdatesTheListInPlace_AndKeepsTheSelectionAndThePlayingChannel()
+    {
+        var (cat, player, vm, _) = await Open(channels: 30, groups: 3);
+        using var _c = cat;
+        await Select(vm, 10);
+        await TestCatalog.Until(() => vm.Player.HasStream);
+        var list = vm.Channels!;
+        var (selectedKey, playingKey) = (vm.SelectedChannel!.Key, vm.PlayingKey);
+        var loads = player.Loads.Count;
+        var changes = new List<System.Collections.Specialized.NotifyCollectionChangedEventArgs>();
+        list.CollectionChanged += (_, e) => changes.Add(e);
+        var replaced = 0;
+        vm.PropertyChanged += (_, e) => replaced += e.PropertyName == nameof(LiveViewModel.Channels) ? 1 : 0;
+
+        // The first five channels are gone, ten new ones come at the end: Channel 10 moves from row 10 to row 5.
+        await Rewrite(cat, Enumerable.Range(5, 35));
+        await vm.ReloadAsync();
+
+        Assert.Same(list, vm.Channels); // the list on screen was updated, not replaced
+        Assert.Equal(0, replaced);
+        Assert.Equal(35, list.Count);
+        Assert.Equal("35 channels", vm.ListCountText);
+        Assert.Equal(Enumerable.Range(5, 35).Select(i => "Channel " + i), list.Select(r => r.Name));
+        Assert.Equal(Enumerable.Range(1, 35), list.Select(r => r.Number));
+        Assert.Equal(selectedKey, vm.SelectedChannel?.Key); // the selection followed its channel ...
+        Assert.Equal(5, vm.SelectedChannel!.Index);
+        Assert.Equal(playingKey, vm.PlayingKey); // ... and the playing channel is untouched
+        Assert.Equal(loads, player.Loads.Count);
+        Assert.Equal(0, player.Stops);
+        Assert.True(vm.Player.HasStream);
+        Assert.Equal([selectedKey], list.Where(r => r.IsPlaying).Select(r => r.Key));
+        var change = Assert.Single(changes);
+        Assert.Equal((System.Collections.Specialized.NotifyCollectionChangedAction.Add, 30, 5), (change.Action, change.NewStartingIndex, change.NewItems!.Count));
+
+        // And down again: the list shrinks past the selection's old row.
+        changes.Clear();
+        await Rewrite(cat, Enumerable.Range(10, 8));
+        await vm.ReloadAsync();
+
+        Assert.Same(list, vm.Channels);
+        Assert.Equal(Enumerable.Range(10, 8).Select(i => "Channel " + i), list.Select(r => r.Name));
+        Assert.Equal(0, vm.SelectedChannel?.Index);
+        Assert.Equal(selectedKey, vm.SelectedChannel?.Key);
+        change = Assert.Single(changes);
+        Assert.Equal((System.Collections.Specialized.NotifyCollectionChangedAction.Remove, 8, 27), (change.Action, change.OldStartingIndex, change.OldItems!.Count));
+        Assert.Equal(loads, player.Loads.Count);
+        Assert.Equal(0, player.Stops);
+    }
+
+    [AvaloniaFact]
+    public async Task ASyncThatRemovesTheSelectedChannelWhileItPlays_KeepsItPlaying_AndClearsTheSelection()
+    {
+        var (cat, player, vm, _) = await Open(channels: 30, groups: 3);
+        using var _c = cat;
+        await Select(vm, 10);
+        await TestCatalog.Until(() => vm.Player.HasStream);
+        var playingKey = vm.PlayingKey;
+
+        await Rewrite(cat, Enumerable.Range(0, 30).Where(i => i != 10));
+        await vm.ReloadAsync();
+
+        Assert.Equal(29, vm.Channels!.Count);
+        Assert.Null(vm.SelectedChannel);
+        Assert.Equal(playingKey, vm.PlayingKey);
+        Assert.True(vm.Player.HasStream);
+        Assert.Equal(0, player.Stops);
+        Assert.DoesNotContain(vm.Channels, r => r.IsPlaying);
+    }
+
     [AvaloniaFact]
     public async Task Reload_KeepsCategoryAndChannelByKey()
     {

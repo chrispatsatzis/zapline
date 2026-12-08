@@ -20,6 +20,17 @@
     <Style Selector="Border#TitleBar"><Setter Property="Background" Value="{StaticResource SurfaceRailBrush}" /></Style>
     <Style Selector="Border#Rail"><Setter Property="Background" Value="{StaticResource SurfaceRailBrush}" /></Style>
     <Style Selector="Border#PageSurface"><Setter Property="Background" Value="{StaticResource SurfaceBaseBrush}" /></Style>
+    <!-- An infinite animation puts every composed video frame behind the next animation tick (about 10-15 ms late):
+         the sync icon spins only while nothing plays (the window has the "playing" class while a stream is loaded);
+         while it plays the icon is static and the caption still says what is syncing. -->
+    <Style Selector="Window:not(.playing) TextBlock#SyncSpinner">
+      <Style.Animations>
+        <Animation Duration="0:0:1" IterationCount="Infinite">
+          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
   </Window.Styles>
 
   <Grid x:Name="Root" RowDefinitions="40,*" ColumnDefinitions="Auto,*">
@@ -37,16 +48,6 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
               <TextBlock x:Name="SyncSpinner" Classes="icon" FontSize="12" Text="{StaticResource IconRefresh}" Foreground="{StaticResource AccentBrush}">
                 <TextBlock.RenderTransform><RotateTransform /></TextBlock.RenderTransform>
-                <TextBlock.Styles>
-                  <Style Selector="TextBlock#SyncSpinner">
-                    <Style.Animations>
-                      <Animation Duration="0:0:1" IterationCount="Infinite">
-                        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-                        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-                      </Animation>
-                    </Style.Animations>
-                  </Style>
-                </TextBlock.Styles>
               </TextBlock>
               <TextBlock x:Name="SyncLabel" Text="{Binding ActivityText}" Classes="caption" MaxWidth="420" TextTrimming="CharacterEllipsis" />
             </StackPanel>
