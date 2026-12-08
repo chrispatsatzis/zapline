@@ -17,6 +17,12 @@ public sealed partial class MainWindow : Window
 {
     private ShellViewModel? _shell;
     private WindowState _stateBeforeFullscreen = WindowState.Normal;
+
+    /// <summary>
+    /// macOS: the window is fullscreen because the user asked for it (the green button, ⌃⌘F), not the player. The pages stay;
+    /// the player can still go fullscreen inside it, and leaving the player's fullscreen comes back to the pages.
+    /// </summary>
+    private bool _userFullscreen;
     private Rect _lastVideoRect;
     private IInputElement? _focusBeforeSearch;
     private bool _placementApplied;
@@ -152,10 +158,29 @@ public sealed partial class MainWindow : Window
             _stateBeforeFullscreen = oldState;
         }
 
-        // Two-way: the window can leave or enter fullscreen without us (e.g. Windows shortcuts).
-        if (_shell is not null)
+        if (_shell is null)
         {
-            _shell.Player.IsFullscreen = newState == WindowState.FullScreen;
+            return;
+        }
+
+        // Two-way: the window can leave or enter fullscreen without us (e.g. Windows shortcuts, the green button on macOS).
+        if (newState != WindowState.FullScreen)
+        {
+            _userFullscreen = false;
+            _shell.Player.IsFullscreen = false;
+        }
+        else if (!_shell.Player.IsFullscreen)
+        {
+            // Windows offers no fullscreen of its own, so a fullscreen window is the player's. On macOS every window has one,
+            // and it means "this app, on the whole screen": keep the pages instead of a video-only screen.
+            if (OperatingSystem.IsMacOS())
+            {
+                _userFullscreen = true;
+            }
+            else
+            {
+                _shell.Player.IsFullscreen = true;
+            }
         }
     }
 
@@ -270,7 +295,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            if (WindowState == WindowState.FullScreen)
+            if (WindowState == WindowState.FullScreen && !_userFullscreen)
             {
                 WindowState = _stateBeforeFullscreen;
             }

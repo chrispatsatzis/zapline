@@ -41,6 +41,25 @@ public sealed class KeychainSecretProtectorTests
     }
 
     [Fact]
+    public void A_FailedKeychainRead_IsNotRemembered_AndTheKeyIsKeptOnceRead()
+    {
+        var key = NewKey();
+        var blob = new KeychainSecretProtector(_ => key).Protect("s3cret");
+        var calls = 0;
+        var protector = new KeychainSecretProtector(_ => ++calls switch
+        {
+            1 => throw new CryptographicException("denied"), // a cancelled prompt or a locked keychain
+            2 => key,
+            _ => throw new CryptographicException("asked again after the key was read"),
+        });
+
+        Assert.ThrowsAny<CryptographicException>(() => protector.Unprotect(blob));
+        Assert.Equal("s3cret", protector.Unprotect(blob)); // asks again, gets it
+        Assert.Equal("s3cret", protector.Unprotect(blob)); // cached: no third keychain call
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
     public void Unprotect_Throws_CryptographicException_ForEveryFailure()
     {
         var blob = new KeychainSecretProtector(_ => NewKey()).Protect("s3cret");

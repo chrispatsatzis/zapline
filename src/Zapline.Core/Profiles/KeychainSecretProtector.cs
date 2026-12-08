@@ -74,7 +74,13 @@ public sealed class KeychainSecretProtector : ISecretProtector
         return Encoding.UTF8.GetString(plaintext);
     }
 
-    /// <summary>One keychain read per process: every read of an item the app didn't create can prompt the user.</summary>
+    /// <summary>
+    /// One keychain read per process: every read of an item the app didn't create can prompt the user. Unlike DPAPI's, a
+    /// keychain failure can be temporary (a denied prompt, a locked keychain), so failures are never remembered, and only
+    /// "no such item" makes a new key (MacKeychain.GetOrCreateKey). Once read, the key stays cached: a later Unprotect in
+    /// this process can't fail on the keychain, so ProfileStore's "can't decrypt, start over" paths (MergeStreamCredentials)
+    /// never discard stored values because of a passing keychain problem.
+    /// </summary>
     private byte[]? Key(bool create)
     {
         lock (_gate)

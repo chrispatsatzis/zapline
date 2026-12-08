@@ -65,7 +65,7 @@ Packages are written to `artifacts/release/<version>/`. Local preview packages a
 
 ### macOS
 
-Zapline runs on macOS 14 or later on Apple silicon. It plays video with Homebrew's libmpv, so install mpv and the .NET 10 SDK first, then run these commands from the repo root.
+Zapline runs on macOS 12 or later on Apple silicon. It plays video with Homebrew's libmpv, so install mpv and the .NET 10 SDK first, then run these commands from the repo root.
 
 ```bash
 brew install mpv

@@ -155,7 +155,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         return AccountInfo.From(account, CultureInfo.CurrentCulture);
     });
 
-    private const string CredentialsUnreadableText = "Saved credentials can't be read on this PC. Enter the username and password again.";
+    private static readonly string CredentialsUnreadableText =
+        $"Saved credentials can't be read on this {(OperatingSystem.IsMacOS() ? "Mac" : "PC")}. Enter the username and password again.";
 
     /// <summary>Saves an edited source; returns an error text or null.</summary>
     internal async Task<string?> SaveSourceAsync(SourceEditorViewModel e, SourceItem row)

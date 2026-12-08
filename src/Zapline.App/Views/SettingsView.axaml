@@ -65,7 +65,7 @@
                               <Flyout Placement="BottomEdgeAlignedRight">
                                 <StackPanel Spacing="12" MaxWidth="320">
                                   <TextBlock Classes="body" TextWrapping="Wrap">
-                                    <Run Text="Delete &quot;" /><Run Text="{Binding Name}" /><Run Text="&quot;? Its channels, guide, favorites and progress on this PC are removed." />
+                                    <Run Text="Delete &quot;" /><Run Text="{Binding Name}" /><Run Text="&quot;? Its channels, guide, favorites and progress on this " /><Run Text="{OnPlatform PC, macOS=Mac}" /><Run Text=" are removed." />
                                   </TextBlock>
                                   <Button Classes="ghost danger" Content="Delete" HorizontalAlignment="Right" Command="{Binding DeleteCommand}"
                                           AutomationProperties.Name="Confirm delete" />
