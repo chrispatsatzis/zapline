@@ -174,13 +174,25 @@ public sealed class PlaybackStatsIntegrationTests
         player.Load(new PlayRequest(MpvTestEnv.TestSource, StreamKind.Live, "refresh"));
         await playing.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        var stats = await player.GetStatsAsync();
-        Assert.Equal(180, stats.DisplayFps ?? 0, precision: 1);
+        Assert.Equal(180, await DisplayFpsAsync(fps => Math.Abs(fps - 180) < 0.05), precision: 1);
 
         player.SetDisplayRefreshRate(59.94);
-        Assert.Equal(59.94, (await player.GetStatsAsync()).DisplayFps ?? 0, precision: 2);
+        Assert.Equal(59.94, await DisplayFpsAsync(fps => Math.Abs(fps - 59.94) < 0.005), precision: 2);
 
         player.SetDisplayRefreshRate(null);
-        Assert.NotEqual(59.94, (await player.GetStatsAsync()).DisplayFps ?? 0);
+        Assert.NotEqual(59.94, await DisplayFpsAsync(fps => Math.Abs(fps - 59.94) >= 0.005));
+
+        // mpv's VO thread applies display-fps-override, so display-fps follows a moment later (seen under load on macOS).
+        async Task<double> DisplayFpsAsync(Func<double, bool> settled)
+        {
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            double fps;
+            while (!settled(fps = (await player.GetStatsAsync()).DisplayFps ?? 0) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            return fps;
+        }
     }
 }

@@ -88,7 +88,7 @@
         <TextBlock Grid.Column="1" Text="{Binding ListCountText}" Classes="caption" VerticalAlignment="Center" />
       </Grid>
       <Panel Grid.Row="1" Margin="16,0,16,8">
-        <TextBox x:Name="FilterBox" Classes="search" Text="{Binding FilterText}" PlaceholderText="Filter channels  (Ctrl+F)"
+        <TextBox x:Name="FilterBox" Classes="search" Text="{Binding FilterText}" PlaceholderText="{OnPlatform 'Filter channels  (Ctrl+F)', macOS='Filter channels  (⌘F)'}"
                  AutomationProperties.Name="Filter channels" />
         <TextBlock Classes="icon" FontSize="13" Text="{StaticResource IconSearch}" Margin="12,0,0,0" IsHitTestVisible="False"
                    Foreground="{StaticResource TextLabelBrush}" HorizontalAlignment="Left" />

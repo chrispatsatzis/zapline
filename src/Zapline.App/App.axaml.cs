@@ -29,7 +29,7 @@ public sealed partial class App : Application
             var paths = AppPaths.ForCurrentProcess();
             paths.EnsureCreated();
             InstallCrashBackstops(paths);
-            var store = ProfileStore.Load(paths, new DpapiSecretProtector());
+            var store = ProfileStore.Load(paths, SecretProtectors.ForCurrentPlatform());
             var http = CreateHttpClient();
             var logos = LogoCache.Shared = new LogoCache(http, paths.ImageCache);
             ImageCaches.Create(http, paths);

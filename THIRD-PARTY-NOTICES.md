@@ -1,25 +1,29 @@
 # Third-party notices
 
-These are the components included in the Windows preview. The accompanying
-`licenses` directory contains the license and notice files from the Windows
-runtime and NuGet packages used to build it.
+These are the components included in the Windows and macOS previews. The
+accompanying `licenses` directory contains the license and notice files from the
+.NET runtime, the NuGet packages, and the icon set used to build them.
 
 | Component | Version | License and notices |
 | --- | --- | --- |
 | .NET runtime and Microsoft .NET libraries | 10.0.15 | [MIT](licenses/dotnet-LICENSE.txt) and [.NET notices](licenses/dotnet-NOTICES.txt) |
 | Avalonia | 12.2.1 | MIT, see below |
-| Avalonia ANGLE native libraries | 2.1.27548.20260419 | [ANGLE license](licenses/Avalonia-ANGLE.txt) |
+| Avalonia ANGLE native libraries (Windows only) | 2.1.27548.20260419 | [ANGLE license](licenses/Avalonia-ANGLE.txt) |
 | CommunityToolkit.Mvvm | 8.4.2 | [MIT](licenses/CommunityToolkit-MVVM-LICENSE.md) and [toolkit notices](licenses/CommunityToolkit-MVVM-NOTICES.txt) |
 | SkiaSharp and HarfBuzzSharp | 3.119.4 and 8.3.1.3 | [MIT](licenses/SkiaSharp-HarfBuzzSharp-LICENSE.txt) and [native component notices](licenses/SkiaSharp-HarfBuzzSharp-NOTICES.txt) |
 | SQLitePCLRaw | 2.1.13 | [Apache 2.0](licenses/Apache-2.0.txt), copyright 2014–2024 SourceGear, LLC. SQLite itself is [public domain](https://www.sqlite.org/copyright.html). |
 | MicroCom.Runtime | 0.11.7 | MIT, see below |
 | Tmds.DBus.Protocol | 0.94.1 | MIT, see below |
 | Velopack | 1.2.161 | MIT, see below, and [Velopack notices](licenses/Velopack-NOTICES.md) |
+| Fluent UI System Icons (the glyphs of the Zapline Icons font, used on macOS) | commit 01621fd8ad | [MIT](licenses/FluentSystemIcons-LICENSE.txt), copyright 2020 Microsoft Corporation |
 
 Zapline offers to download libmpv and the Vulkan loader separately from their
 upstream publishers. The URLs, versions, and SHA-256 hashes are in
 [`libmpv.lock.json`](https://github.com/chrispatsatzis/zapline/blob/main/lib/libmpv.lock.json). These DLLs are absent from our
 public packages.
+
+On macOS, Zapline uses the libmpv that Homebrew installs (`brew install mpv`).
+The macOS package doesn't contain libmpv either.
 
 ## MIT notice
 

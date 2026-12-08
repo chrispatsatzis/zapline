@@ -73,7 +73,7 @@ public sealed partial class SearchOverlay : UserControl
                 e.Handled = true;
                 break;
             case Key.Enter:
-                _ = search.OpenSelectedAsync(fullscreen: e.KeyModifiers.HasFlag(KeyModifiers.Control));
+                _ = search.OpenSelectedAsync(fullscreen: Shortcut.HasCommand(e.KeyModifiers));
                 e.Handled = true;
                 break;
             case Key.Escape:

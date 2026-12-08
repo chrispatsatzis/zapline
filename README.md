@@ -63,10 +63,29 @@ powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -Version 0.
 
 Packages are written to `artifacts/release/<version>/`. Local preview packages are unsigned and may trigger Windows SmartScreen.
 
+### macOS
+
+Zapline runs on macOS 14 or later on Apple silicon. It plays video with Homebrew's libmpv, so install mpv and the .NET 10 SDK first, then run these commands from the repo root.
+
+```bash
+brew install mpv
+dotnet build Zapline.slnx
+dotnet test Zapline.slnx
+dotnet run --project src/Zapline.App -c Release
+```
+
+To make `Zapline.app`, packed as a ZIP and a DMG, run the packaging script.
+
+```bash
+scripts/package-macos.sh 0.1.0-preview.3
+```
+
+Packages are written to `artifacts/release/<version>/`. The app includes the .NET runtime but not libmpv: Zapline loads Homebrew's and shows an alert when it's missing. It's ad-hoc signed and not notarized, so open a downloaded copy with Control-click > Open the first time. Saved passwords are encrypted with a key kept in your login keychain, and your settings and library live in `~/Library/Application Support/Zapline`. Shortcuts use <kbd>⌘</kbd> where Windows uses <kbd>Ctrl</kbd>.
+
 If you develop in WSL, `scripts/win.sh` mirrors the checkout to `C:\dev\zapline` and runs the command you give it with the Windows toolchain. Fetch the native DLLs on the Windows side once, and again if the lock file changes. You can also build and run the cross-platform tests on Linux.
 
 ## License
 
-Zapline is licensed under [GPL-3.0-or-later](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for what the Windows package includes and where the playback downloads come from.
+Zapline is licensed under [GPL-3.0-or-later](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for what the Windows and macOS packages include and where the playback downloads come from.
 
 [Code signing policy](docs/code-signing.md)

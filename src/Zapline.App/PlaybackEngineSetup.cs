@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Zapline.Player.Mpv;
 
 namespace Zapline.App;
 
@@ -62,6 +63,44 @@ internal static class PlaybackEngineSetup
             + "folder is writable, then open Zapline again to retry.",
             "Zapline playback setup failed",
             OkError);
+        return false;
+    }
+
+    /// <summary>
+    /// macOS: like the Windows packages, Zapline.app carries no libmpv; it and a source build use Homebrew's (MpvLibrary
+    /// lists where it looks). When none loads, say so in a native alert instead of failing later inside the player.
+    /// </summary>
+    public static bool EnsureLoadable()
+    {
+        if (MpvLibrary.TryLoad() is not { } error)
+        {
+            return true;
+        }
+
+        Trace.TraceError($"libmpv could not be loaded: {error}");
+        var startInfo = new ProcessStartInfo("/usr/bin/osascript");
+        foreach (var argument in new[]
+        {
+            // The text goes in as arguments, never into the script, so nothing in it needs escaping.
+            "-e", "on run argv", "-e", "display alert (item 1 of argv) message (item 2 of argv) as critical", "-e", "end run",
+            "Zapline can't start playback",
+            "Zapline plays video with libmpv, which wasn't found. Install it with Homebrew (brew install mpv), then open "
+            + "Zapline again.\n\n" + error,
+        })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        try
+        {
+            using var process = Process.Start(startInfo);
+            process?.WaitForExit();
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
+
         return false;
     }
 

@@ -55,9 +55,13 @@
   <!-- Segoe UI Variable is Windows 11 only; Segoe UI covers Windows 10. Display for headings, Text for body. -->
   <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
   <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
-  <!-- Segoe Fluent Icons ships with Windows 11; Segoe MDL2 Assets (same code points for the glyphs we use) on 10. -->
-  <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-  <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+  <!-- Segoe Fluent Icons ships with Windows 11; Segoe MDL2 Assets (same code points for the glyphs we use) on 10. macOS has
+       neither: Zapline Icons puts Fluent UI System Icons glyphs at the same code points (scripts/make-icon-font.py). -->
+  <OnPlatform x:Key="IconFont" x:TypeArguments="FontFamily"
+              Default="Segoe Fluent Icons, Segoe MDL2 Assets"
+              macOS="avares://Zapline/Assets/Fonts#Zapline Icons" />
+  <!-- Menlo for macOS. The UI fonts need no macOS entry: without Segoe, text falls back to the system font (SF Pro). -->
+  <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Menlo</FontFamily>
 
   <CornerRadius x:Key="RadiusSmall">4</CornerRadius>
   <CornerRadius x:Key="RadiusMedium">6</CornerRadius>

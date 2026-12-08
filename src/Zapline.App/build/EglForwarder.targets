@@ -25,7 +25,12 @@
     <ZaplineEglExport Include="eglWaitClient" />
   </ItemGroup>
 
-  <Target Name="ZaplineWriteEglForwarder" BeforeTargets="AssignTargetPaths"
+  <!-- Windows only: a macOS or Linux build (osx-*, linux-* runtime) has no ANGLE to forward to. -->
+  <PropertyGroup>
+    <ZaplineEglForwarder Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('win'))">true</ZaplineEglForwarder>
+  </PropertyGroup>
+
+  <Target Name="ZaplineWriteEglForwarder" BeforeTargets="AssignTargetPaths" Condition="'$(ZaplineEglForwarder)' == 'true'"
           Inputs="$(MSBuildThisFileFullPath)" Outputs="$(IntermediateOutputPath)libEGL.dll">
     <WriteEglForwarder OutputFile="$(IntermediateOutputPath)libEGL.dll" TargetModule="av_libglesv2"
                        Exports="@(ZaplineEglExport)" />
@@ -34,7 +39,8 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="ZaplineCopyEglForwarder" BeforeTargets="AssignTargetPaths" DependsOnTargets="ZaplineWriteEglForwarder">
+  <Target Name="ZaplineCopyEglForwarder" BeforeTargets="AssignTargetPaths" DependsOnTargets="ZaplineWriteEglForwarder"
+          Condition="'$(ZaplineEglForwarder)' == 'true'">
     <ItemGroup>
       <None Include="$(IntermediateOutputPath)libEGL.dll" Link="libEGL.dll" CopyToOutputDirectory="PreserveNewest"
             Visible="false" />

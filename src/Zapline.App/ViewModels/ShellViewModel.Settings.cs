@@ -29,7 +29,10 @@ public sealed partial class ShellViewModel
     {
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            var start = OperatingSystem.IsMacOS()
+                ? new ProcessStartInfo("/usr/bin/open") { ArgumentList = { path } } // Finder
+                : new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true };
+            Process.Start(start);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

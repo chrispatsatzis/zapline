@@ -4,7 +4,10 @@ namespace Zapline.Player.Mpv;
 
 internal static unsafe partial class MpvNative
 {
-    private const string Lib = "libmpv-2";
+    private const string Lib = MpvLibrary.ImportName;
+
+    // Before the first import: off Windows the file isn't called libmpv-2, so MpvLibrary resolves it.
+    static MpvNative() => MpvLibrary.Register();
 
     [LibraryImport(Lib)] public static partial MpvHandle mpv_create();
     [LibraryImport(Lib)] public static partial int mpv_initialize(MpvHandle ctx);

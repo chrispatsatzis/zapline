@@ -309,15 +309,15 @@ public sealed partial class MainWindow : Window
         var live = _shell.Live;
         var typing = FocusManager?.GetFocusedElement() is TextBox;
 
-        if (e.Key == Key.S && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+        if (e.Key == Key.S && Shortcut.IsCommand(e.KeyModifiers, KeyModifiers.Shift))
         {
             player.Stats.ToggleCommand.Execute(null);
             e.Handled = true;
             return;
         }
 
-        // Ctrl+1…Ctrl+7: the rail pages in order. Not while typing or in the VOD view.
-        if (e.KeyModifiers == KeyModifiers.Control && !typing && _shell.ShowNavigation && !player.IsVodView
+        // Ctrl+1…Ctrl+7 (⌘ on macOS): the rail pages in order. Not while typing or in the VOD view.
+        if (Shortcut.IsCommand(e.KeyModifiers) && !typing && _shell.ShowNavigation && !player.IsVodView
             && e.Key is >= Key.D1 and <= Key.D7)
         {
             System.Windows.Input.ICommand? command = e.Key switch
@@ -345,7 +345,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
+        if (e.Key == Key.F && Shortcut.IsCommand(e.KeyModifiers))
         {
             // D8: search opens over any page with navigation (and leaves fullscreen first, inside the command).
             if (_shell.IsSearchOpen)
