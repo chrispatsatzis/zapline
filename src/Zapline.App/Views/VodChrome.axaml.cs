@@ -49,8 +49,24 @@ public sealed partial class VodChrome : UserControl
         }
 
         TopBar.Opacity = BottomBar.Opacity = visible ? 1 : 0;
-        Cursor = visible ? Cursor.Default : new Cursor(StandardCursorType.None);
+        if (PointerHidden == visible)
+        {
+            PointerHidden = !visible;
+            PointerHiddenChanged?.Invoke();
+        }
     }
+
+    /// <summary>The same 3 s delay as the live chrome.</summary>
+    public TimeSpan HideDelay
+    {
+        get => _hide.Interval;
+        set => _hide.Interval = value;
+    }
+
+    /// <summary>True while the pointer should be hidden (chrome faded out). The window applies it, so it holds wherever the pointer rests.</summary>
+    public bool PointerHidden { get; private set; }
+
+    public event Action? PointerHiddenChanged;
 
     private void Pick(SelectionChangedEventArgs e)
     {

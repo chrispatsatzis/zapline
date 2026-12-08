@@ -48,6 +48,7 @@ public sealed partial class App : Application
             var sync = new SyncService(store, paths, catalogHttp, TimeProvider.System);
 
             var player = JoinPlayerCreation();
+            player.SetEvenFilmTiming(store.Playback.EvenFilmTiming); // queued on the worker; a plain property of the player, not an mpv option
             var playerVm = new PlayerViewModel(player, player.Mpv, store);
             var shell = new ShellViewModel(store, sync, playerVm, http, TimeProvider.System);
             var window = new MainWindow { DataContext = shell };
@@ -111,7 +112,9 @@ public sealed partial class App : Application
     /// <summary>Settings → Playback (D10: read once, at start-up), with the spike's overrides on top.</summary>
     private static Dictionary<string, string> PlayerOptions()
     {
-        var options = new Dictionary<string, string>(ProfileStore.ReadPlaybackSettings(AppPaths.ForCurrentProcess()).MpvOverrides());
+        var paths = AppPaths.ForCurrentProcess();
+        Directory.CreateDirectory(paths.ShaderCache); // pool thread, before mpv_initialize; mpv writes compiled shaders here
+        var options = new Dictionary<string, string>(ProfileStore.ReadPlaybackSettings(paths).MpvOverrides(paths.ShaderCache));
         foreach (var (name, value) in Spike?.MpvOverrides() ?? new Dictionary<string, string>()) // IReadOnlyDictionary<string, string>
         {
             options[name] = value;

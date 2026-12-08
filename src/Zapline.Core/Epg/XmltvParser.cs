@@ -183,7 +183,7 @@ public static class XmltvParser
     /// and of the first <paramref name="descElement"/>; skips everything else (nested credits, ratings…). Leaves the
     /// reader on the node after the element's end tag.
     /// </summary>
-    private static async Task<(List<string> Names, string? Description)> ReadChildrenAsync(XmlReader r, string nameElement, string? descElement)
+    private static async ValueTask<(List<string> Names, string? Description)> ReadChildrenAsync(XmlReader r, string nameElement, string? descElement)
     {
         var names = new List<string>();
         string? description = null;
@@ -232,7 +232,9 @@ public static class XmltvParser
     /// hostile or broken multi-megabyte element is never held in memory. Child elements are skipped. Leaves the reader
     /// on the node after the end tag (like ReadElementContentAsString).
     /// </summary>
-    private static async Task<string> ReadTextCappedAsync(XmlReader r, int cap)
+    [ThreadStatic] private static System.Text.StringBuilder? t_text;
+
+    private static async ValueTask<string> ReadTextCappedAsync(XmlReader r, int cap)
     {
         if (r.IsEmptyElement)
         {
@@ -242,7 +244,9 @@ public static class XmltvParser
 
         var depth = r.Depth;
         await r.ReadAsync().ConfigureAwait(false);
-        var sb = new System.Text.StringBuilder();
+        var sb = t_text ?? new System.Text.StringBuilder(256);
+        t_text = null;
+        sb.Clear();
         var buffer = System.Buffers.ArrayPool<char>.Shared.Rent(1024);
         try
         {
@@ -253,12 +257,16 @@ public static class XmltvParser
                     int n;
                     while ((n = await r.ReadValueChunkAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
                     {
-                        for (var i = 0; i < n && sb.Length < cap; i++)
+                        var chunk = new ReadOnlySpan<char>(buffer, 0, n);
+                        if (sb.Length == 0)
                         {
-                            if (sb.Length > 0 || !char.IsWhiteSpace(buffer[i]))
-                            {
-                                sb.Append(buffer[i]); // leading whitespace is trimmed as it goes, so it never uses up the cap
-                            }
+                            chunk = chunk.TrimStart(); // leading whitespace is trimmed as it goes, so it never uses up the cap
+                        }
+
+                        var take = Math.Min(chunk.Length, cap - sb.Length);
+                        if (take > 0)
+                        {
+                            sb.Append(chunk[..take]);
                         }
                     }
 
@@ -280,7 +288,22 @@ public static class XmltvParser
         }
 
         await r.ReadAsync().ConfigureAwait(false); // past the end tag
-        return sb.Length < cap ? sb.ToString().TrimEnd() : sb.ToString();
+        var len = sb.Length;
+        if (len < cap)
+        {
+            while (len > 0 && char.IsWhiteSpace(sb[len - 1]))
+            {
+                len--;
+            }
+        }
+
+        var result = len == 0 ? "" : sb.ToString(0, len);
+        if (sb.Capacity <= 8192)
+        {
+            t_text = sb;
+        }
+
+        return result;
     }
 
     private static string Cap(string s, int max) => s.Length <= max ? s : s[..max];

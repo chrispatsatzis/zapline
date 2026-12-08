@@ -55,6 +55,31 @@ public sealed class MoviesViewTests
         return (window, page, list);
     }
 
+    // Visual review V4: a filtered list kept the old pixel offset and opened from the middle.
+    [AvaloniaFact]
+    public async Task ANewList_StartsAtItsTop()
+    {
+        using var lib = await TestLibrary.CreateAsync(movies: 2_000);
+        var window = new MainWindow { DataContext = lib.Shell, Width = 1360, Height = 820 };
+        window.Show();
+        await lib.Shell.ShowMoviesCommand.ExecuteAsync(null);
+        var page = (MoviesViewModel)lib.Shell.CurrentPage!;
+        var list = Find<ListBox>(window, "MovieList");
+        await TestCatalog.Until(() => list.GetRealizedContainers().Any());
+        list.Scroll!.Offset = new Vector(0, 3_000);
+        window.UpdateLayout();
+        Assert.True(list.Scroll.Offset.Y > 0);
+
+        page.FilterText = "Movie 001";
+        await lib.Clock.AdvanceAsync(LibraryPageViewModel.FilterDebounce);
+        await TestCatalog.Until(() => !page.IsListLoading && page.Items!.Query.Filter == "Movie 001");
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.Equal(0, list.Scroll.Offset.Y);
+        window.Close();
+    }
+
     // Review I2: the ListBox consumed Enter before the page's handler saw it.
     [AvaloniaFact]
     public async Task Enter_OnAMovieRow_Plays()

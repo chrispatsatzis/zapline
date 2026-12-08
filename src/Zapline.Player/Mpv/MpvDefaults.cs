@@ -24,6 +24,9 @@ public static class MpvDefaults
         // The render API runs on the UI thread; never block it (mpv_render_context_render waits up to this long).
         ["video-timing-offset"] = "0",
         ["hwdec"] = "auto-safe",
+        // Interlaced frames only (mpv's default is "no": 1080i would play woven at 25 fps). With d3d11va this is the GPU d3d11vpp
+        // filter at field rate and stays zero-copy; bwdif on software frames. Film mode turns it off (PlayerService.ApplyFilm).
+        ["deinterlace"] = "auto",
         ["cache"] = "yes",
         ["demuxer-max-bytes"] = "64MiB",
         // D4 live read-ahead. cache-secs must be set too: with cache=yes it overrides demuxer-readahead-secs (VOD raises both per load).

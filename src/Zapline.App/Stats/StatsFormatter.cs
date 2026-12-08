@@ -17,7 +17,8 @@ public static class StatsFormatter
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     public static IReadOnlyList<StatRow> Rows(PlaybackStats s, string? channel, RenderSample? render, double? cpuPercent, long workingSet, IReadOnlyList<string>? secrets = null,
-        double? estimatedVideoBitrate = null, AspectMode aspect = AspectMode.Auto, bool filmMode = false, string channelLabel = "Channel")
+        double? estimatedVideoBitrate = null, AspectMode aspect = AspectMode.Auto, bool filmMode = false, string channelLabel = "Channel",
+        StallSample? stalls = null)
     {
         var rows = new List<StatRow>
         {
@@ -26,7 +27,8 @@ public static class StatsFormatter
             new("Stream", "Format", s.FileFormat ?? NotAvailable),
             new("Stream", "Video", Join(s.VideoCodec, s.VideoProfile)),
             new("Stream", "Resolution", Resolution(s, aspect)),
-            new("Stream", "Frame rate", Fps(s.ContainerFps, s.EstimatedVfFps)),
+            new("Stream", "Frame rate", Fps(s.ContainerFps, s.EstimatedVfFps, s.IsInterlaced)),
+            new("Stream", "Scan", Scan(s, filmMode)),
             new("Stream", "Colour", Colour(s)),
             new("Stream", "Audio", Audio(s)),
             new("Stream", "Bitrate", $"video {VideoBitrate(s.VideoBitrate, estimatedVideoBitrate)} · audio {Bits(s.AudioBitrate)}"),
@@ -40,6 +42,11 @@ public static class StatsFormatter
             new("Rendering", "Vsync jitter", Jitter(s.VsyncJitter)),
             new("Rendering", "App render", render is null ? NotAvailable
                 : string.Create(Inv, $"{render.Fps:0.0} fps · p50 {render.P50Ms:0.0} ms · p99 {render.P99Ms:0.0} ms · max {render.MaxMs:0.0} ms")),
+            new("Rendering", "Frame pacing", Pacing(render, s.EvenTimingActive == true)),
+            new("Rendering", "Render call", stalls?.RenderCallMaxMs is { } rc ? rc.ToString("0.0", Inv) + " ms max (5 s)" : NotAvailable),
+            new("Rendering", "UI stalls", stalls is null ? NotAvailable : UiStalls(stalls)),
+            new("Rendering", "GC pauses", stalls is null ? NotAvailable
+                : string.Create(Inv, $"{stalls.GcPauseMs:0.#} ms in the last minute · {stalls.Gen2Collections} gen 2")),
             new("Network", "Buffer health", s.CacheDurationSeconds is { } c ? c.ToString("0.0", Inv) + " s" : NotAvailable),
             new("Network", "Connection speed", ConnectionSpeed(s)),
             new("Network", "Cache size", Bytes(s.CacheTotalBytes)),
@@ -65,6 +72,55 @@ public static class StatsFormatter
 
         var thirty = s.ContainerFps is >= 29.9 and <= 30.1 && s.EstimatedVfFps is >= 29.5 and <= 30.5;
         return thirty ? "off · 30 fps stream: if motion judders, try R (film mode)" : "off";
+    }
+
+    /// <summary>
+    /// Whether an uneven App render comes from the stream's own timestamps or from the app (cadence24 diagnosis, 2026-12-08).
+    /// While the re-spacing is active the stream is read after it, so the suffix says so.
+    /// </summary>
+    public static string Pacing(RenderSample? r, bool evenTiming = false)
+    {
+        if (r?.SourceP50Ms is not { } p50 || r.SourceP99Ms is not { } p99 || r.AddedP99Ms is not { } added)
+        {
+            return NotAvailable;
+        }
+
+        var stream = p99 > p50 * 1.25 ? string.Create(Inv, $"stream uneven ({p50:0.0} / {p99:0.0} ms)") : "stream even";
+        var retimed = evenTiming ? " · " + EvenTiming.Describe : "";
+        return string.Create(Inv, $"{stream}{retimed} · app adds ±{added:0.0} ms");
+    }
+
+    private static string UiStalls(StallSample s) => s.UiStalls == 0
+        ? "none over 50 ms (last minute)"
+        : string.Create(Inv, $"{s.UiStalls} over 50 ms · longest {s.UiStallLongestMs:0} ms (last minute)");
+
+    /// <summary>
+    /// Interlacing and what is done about it. The frame flag alone misses bwdif (it clears it), so a running deinterlacer counts
+    /// as interlaced too; the fps is mpv's measured output rate (50 for field-rate output).
+    /// </summary>
+    public static string Scan(PlaybackStats s, bool filmMode)
+    {
+        if (s.Interlaced is null && s.DeinterlaceActive is null)
+        {
+            return NotAvailable;
+        }
+
+        if (!s.IsInterlaced)
+        {
+            return "progressive";
+        }
+
+        var order = s.TopFieldFirst switch { true => " (TFF)", false => " (BFF)", null => "" };
+        var head = "interlaced" + order;
+        if (s.DeinterlaceActive != true)
+        {
+            return head + (filmMode ? " · not deinterlaced (film mode)" : " · not deinterlaced (off)");
+        }
+
+        var gpu = s.HwdecCurrent is { Length: > 0 } hw && hw != "no" && !hw.EndsWith("-copy", StringComparison.Ordinal);
+        var how = gpu ? "deinterlacing on GPU" : "deinterlacing (bwdif, CPU)";
+        var rate = s.EstimatedVfFps is > 0 ? string.Create(Inv, $" · {s.EstimatedVfFps.Value:0.#} fps out") : "";
+        return $"{head} · {how}{rate}";
     }
 
     private static string Resolution(PlaybackStats s, AspectMode aspect)
@@ -189,9 +245,13 @@ public static class StatsFormatter
         _ => $"{a} · {b}",
     };
 
-    private static string Fps(double? container, double? estimated) => (container, estimated) switch
+    private static string Fps(double? container, double? estimated, bool interlaced = false) => (container, estimated) switch
     {
         (null, null) => NotAvailable,
+        // Many files (MKV especially) state no frame rate in their header: lead with the measured one.
+        (null, { } e) => $"{e.ToString("0.00", Inv)} (measured; the stream states none)",
+        // Interlaced and not deinterlaced: the container counts fields (50) while whole frames play (25).
+        ({ } c, { } e) when interlaced && e > 0 && Math.Abs(c - 2 * e) / c <= 0.10 => $"{e.ToString("0.00", Inv)} (stream says {c.ToString("0.###", Inv)}: field rate)",
         // The stream's own claim and what actually plays disagree (more than 10%): lead with what is real.
         ({ } c, { } e) when c > 0 && Math.Abs(e - c) / c > 0.10 => $"{e.ToString("0.00", Inv)} (stream says {c.ToString("0.###", Inv)})",
         _ => $"{(container is { } c ? c.ToString("0.###", Inv) : NotAvailable)} (measured {(estimated is { } e ? e.ToString("0.00", Inv) : NotAvailable)})",

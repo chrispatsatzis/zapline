@@ -39,10 +39,20 @@ public sealed record PlaybackStats(
     bool? PausedForCache,
     long? MistimedFrames = null,
     double? VsyncJitter = null,
-    double? VsyncRatio = null)
+    double? VsyncRatio = null,
+    bool? Interlaced = null,
+    bool? TopFieldFirst = null,
+    bool? DeinterlaceActive = null,
+    bool? EvenTimingActive = null)
 {
     public static PlaybackStats Empty(PlayerStatus status) => new(status, null, null, null, null, null, null, null, null, null, null,
         null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+
+    /// <summary>
+    /// The source is interlaced: the frame at the VO says so, or a deinterlacer is running. The frame flag alone is not enough:
+    /// it stays set with the GPU deinterlacer (d3d11vpp) but reads "no" after bwdif.
+    /// </summary>
+    public bool IsInterlaced => Interlaced == true || DeinterlaceActive == true;
 
     /// <summary>HDR when the transfer function is PQ or HLG.</summary>
     public bool IsHdr => Gamma is "pq" or "hlg";

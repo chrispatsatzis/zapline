@@ -159,7 +159,7 @@
                     <ListBox x:Name="SeasonTabs" Classes="tabs" ItemsSource="{Binding Seasons}" SelectedItem="{Binding SelectedSeason}"
                              AutomationProperties.Name="Seasons" IsTextSearchEnabled="False">
                       <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" /></ItemsPanelTemplate>
                       </ListBox.ItemsPanel>
                       <ListBox.ItemTemplate>
                         <DataTemplate DataType="vm:SeasonItem"><TextBlock Text="{Binding Label}" /></DataTemplate>

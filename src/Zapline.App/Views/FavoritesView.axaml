@@ -75,7 +75,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate DataType="vm:LibraryItem">
             <Grid ColumnDefinitions="*,Auto">
-              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LibraryRowTemplate}" />
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FavoriteRowTemplate}" />
               <ToggleButton Grid.Column="1" Classes="star" IsChecked="True" Margin="0,0,8,0" IsVisible="{Binding IsLoaded}"
                             Command="{Binding $parent[ListBox].((vm:FavoritesViewModel)DataContext).RemoveCommand}"
                             CommandParameter="{Binding}" ToolTip.Tip="Remove from favorites (Delete)" AutomationProperties.Name="Remove from favorites" />
@@ -99,7 +99,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate DataType="vm:LibraryItem">
             <Grid ColumnDefinitions="*,Auto">
-              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LibraryRowTemplate}" />
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FavoriteRowTemplate}" />
               <ToggleButton Grid.Column="1" Classes="star" IsChecked="True" Margin="0,0,8,0" IsVisible="{Binding IsLoaded}"
                             Command="{Binding $parent[ListBox].((vm:FavoritesViewModel)DataContext).RemoveCommand}"
                             CommandParameter="{Binding}" ToolTip.Tip="Remove from favorites (Delete)" AutomationProperties.Name="Remove from favorites" />

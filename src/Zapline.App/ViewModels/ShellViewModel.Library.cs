@@ -68,10 +68,27 @@ public sealed partial class ShellViewModel
             return;
         }
 
+        var stopped = _stoppedLiveKey;
         _stoppedLiveKey = null;
         CurrentPage = live;
-        await live.PlayFromGuideAsync(CategoryItem.FavoritesKey, channelKey, fullscreen: false);
+        if (!await live.PlayFromGuideAsync(CategoryItem.FavoritesKey, channelKey, fullscreen: false))
+        {
+            await ChannelGoneAsync(live, stopped);
+        }
     }
+
+    /// <summary>A search hit or favorite whose channel a sync removed: say so, and let Live resume what it was playing.</summary>
+    private async Task ChannelGoneAsync(LiveViewModel live, string? stopped)
+    {
+        Player.ShowMessage(ChannelGoneText);
+        if (stopped is not null && !Player.IsVodActive)
+        {
+            _stoppedLiveKey = stopped;
+            await ResumeLiveAsync(live, stopped);
+        }
+    }
+
+    internal const string ChannelGoneText = "This channel is no longer in the playlist";
 
     private async Task OpenFavoriteLibraryItemAsync(string kind, string key)
     {
@@ -159,7 +176,11 @@ public sealed partial class ShellViewModel
 
     public Task CloseVodAsync() => Vod?.CloseAsync() ?? Task.CompletedTask;
 
-    /// <summary>App exit: the session's last save, bounded so a stuck disk never holds the window open.</summary>
+    /// <summary>
+    /// App exit: the session's last save, bounded so a stuck disk never holds the window open. Accepted exception to "no
+    /// .Wait() on the UI thread" (spec §5 threading rules): capped at <paramref name="limit"/>, runs only at exit, and the save
+    /// runs in Task.Run (no context capture), so it can't deadlock.
+    /// </summary>
     public void FlushVod(TimeSpan limit)
     {
         if (Vod is { } session)

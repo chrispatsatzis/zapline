@@ -63,6 +63,16 @@ internal sealed class FakePlayer : IPlayer
         Commands.Add(on ? "film:on" : "film:off");
     }
 
+    /// <summary>Every SetDeinterlace call, in order.</summary>
+    public List<bool> Deinterlaces { get; } = [];
+
+    public void SetDeinterlace(bool auto) => Deinterlaces.Add(auto);
+
+    /// <summary>Every SetEvenFilmTiming call, in order.</summary>
+    public List<bool> EvenFilmTimings { get; } = [];
+
+    public void SetEvenFilmTiming(bool auto) => EvenFilmTimings.Add(auto);
+
     /// <summary>Every SetDisplayRefreshRate call, in order.</summary>
     public List<double?> RefreshRates { get; } = [];
 

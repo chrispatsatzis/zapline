@@ -259,24 +259,41 @@ public sealed class EpgWriter(ProfileDatabase db, int batchSize = 5000)
         {
             var added = new List<string>(batch.Length);
             using var tx = conn.BeginTransaction();
-            using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = "INSERT OR IGNORE INTO programmes_staging(xmltv_id, start_utc, end_utc, title, description) VALUES($i, $s, $e, $t, $d)";
-            var i = cmd.Parameters.Add("$i", SqliteType.Text);
-            var s = cmd.Parameters.Add("$s", SqliteType.Integer);
-            var e = cmd.Parameters.Add("$e", SqliteType.Integer);
-            var t = cmd.Parameters.Add("$t", SqliteType.Text);
-            var d = cmd.Parameters.Add("$d", SqliteType.Text);
-            foreach (var p in batch)
+            // One prepared statement, bound with raw SQLite calls: no parameter binder, reader or boxed value per row.
+            var handle = conn.Handle!;
+            var rc = SQLitePCL.raw.sqlite3_prepare_v2(handle,
+                "INSERT OR IGNORE INTO programmes_staging(xmltv_id, start_utc, end_utc, title, description) VALUES(?1, ?2, ?3, ?4, ?5)",
+                out SQLitePCL.sqlite3_stmt stmt);
+            SqliteException.ThrowExceptionForRC(rc, handle);
+            using (stmt)
             {
-                i.Value = p.ChannelId;
-                s.Value = p.Start;
-                e.Value = p.End;
-                t.Value = p.Title;
-                d.Value = (object?)p.Description ?? DBNull.Value;
-                if (cmd.ExecuteNonQuery() == 1)
+                foreach (var p in batch)
                 {
-                    added.Add(p.ChannelId);
+                    BindText(stmt, 1, p.ChannelId);
+                    SQLitePCL.raw.sqlite3_bind_int64(stmt, 2, p.Start);
+                    SQLitePCL.raw.sqlite3_bind_int64(stmt, 3, p.End);
+                    BindText(stmt, 4, p.Title);
+                    if (p.Description is null)
+                    {
+                        SQLitePCL.raw.sqlite3_bind_null(stmt, 5);
+                    }
+                    else
+                    {
+                        BindText(stmt, 5, p.Description);
+                    }
+
+                    rc = SQLitePCL.raw.sqlite3_step(stmt);
+                    if (rc != SQLitePCL.raw.SQLITE_DONE)
+                    {
+                        SqliteException.ThrowExceptionForRC(rc, handle);
+                    }
+
+                    if (SQLitePCL.raw.sqlite3_changes(handle) == 1)
+                    {
+                        added.Add(p.ChannelId);
+                    }
+
+                    SQLitePCL.raw.sqlite3_reset(stmt);
                 }
             }
 
@@ -290,6 +307,19 @@ public sealed class EpgWriter(ProfileDatabase db, int batchSize = 5000)
         }
 
         ProgrammesWritten += inserted.Count;
+    }
+
+    private static void BindText(SQLitePCL.sqlite3_stmt stmt, int index, string value)
+    {
+        var max = System.Text.Encoding.UTF8.GetMaxByteCount(value.Length);
+        byte[]? rented = null;
+        var buffer = max <= 1024 ? stackalloc byte[1024] : (rented = System.Buffers.ArrayPool<byte>.Shared.Rent(max));
+        var n = System.Text.Encoding.UTF8.GetBytes(value, buffer);
+        SQLitePCL.raw.sqlite3_bind_text(stmt, index, buffer[..n]); // SQLITE_TRANSIENT: SQLite copies the bytes
+        if (rented is not null)
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     private static long Scalar(SqliteConnection conn, SqliteTransaction tx, string sql)

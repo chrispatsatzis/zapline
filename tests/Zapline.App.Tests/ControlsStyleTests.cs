@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace Zapline.App.Tests;
 
@@ -23,6 +25,20 @@ public sealed class ControlsStyleTests
         Assert.True(button.IsMeasureValid);
         Assert.True(button.TryFindResource("TextPrimaryBrush", button.ActualThemeVariant, out var text));
         Assert.Equal(Color.Parse("#E6E9EF"), ((ISolidColorBrush)text!).Color);
+        window.Close();
+    }
+
+    // Visual review V8: the hidden seek thumb still took its 16 px out of the track and left a hole in it.
+    [AvaloniaFact]
+    public void SeekBar_HiddenThumbTakesNoRoomInTheTrack()
+    {
+        var seek = new Slider { Classes = { "seek" }, Minimum = 0, Maximum = 1, Value = 0.5, Width = 400 };
+        var window = new Window { Content = seek, Width = 500, Height = 100 };
+        window.Show();
+        window.UpdateLayout();
+
+        var thumb = seek.GetVisualDescendants().OfType<Thumb>().First();
+        Assert.Equal(0, thumb.Bounds.Width);
         window.Close();
     }
 }

@@ -47,9 +47,14 @@ public sealed partial class ShellViewModel
         {
             case ItemKind.Live when _live is { } live:
                 DisposeGuide();
+                var stopped = _stoppedLiveKey;
                 _stoppedLiveKey = null;
                 CurrentPage = live;
-                await live.PlayFromGuideAsync(hit.CategoryKey, hit.Key, fullscreen);
+                if (!await live.PlayFromGuideAsync(hit.CategoryKey, hit.Key, fullscreen))
+                {
+                    await ChannelGoneAsync(live, stopped);
+                }
+
                 break;
             case ItemKind.Movie:
                 await ShowMoviesAsync();

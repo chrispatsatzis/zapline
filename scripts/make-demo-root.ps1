@@ -5,6 +5,11 @@
 # -Guide adds an 8-day XMLTV guide (guide.xml.gz, plus guide-cut.xml.gz cut at 40 %) for the first -GuideChannels channels, named by the playlist's
 # url-tvg header and served by demo-logo-server.ps1 -GuideDir <Root>. Every 7th channel has no guide entry, every 10th is matched by name only
 # (its guide id differs), every 3rd uses +0100 times.
+# -Library adds the M4 demo library for demo-xtream-server.ps1 -Root <Root>: <Root>\library\get_*.json (57,600 live channels in 480 categories,
+# 120,000 movies in 900, 12,000 series in 300; names with diacritics, Greek and Cyrillic, very long names, years 1950-2026, ratings some missing,
+# every 97th movie without a poster) and <Root>\media\clip.mkv (the one media file every movie and episode plays, written once by the
+# DemoMediaTests generator). The Xtream profile itself is NOT written to settings.json: add it in the demo window with "Add a source"
+# (http://127.0.0.1:8798, demo / demo) so its secrets are stored exactly as the app stores real ones.
 param(
   [Parameter(Mandatory = $true)][string]$Root,
   [string]$Build = 'C:\dev\zapline\src\Zapline.App\bin\Release\net10.0',
@@ -13,7 +18,11 @@ param(
   [string]$LogoBase = 'http://127.0.0.1:8799',
   [switch]$Empty,
   [switch]$Guide,
-  [int]$GuideChannels = 2000
+  [int]$GuideChannels = 2000,
+  [switch]$Library,
+  [int]$Movies = 120000,
+  [int]$SeriesCount = 12000,
+  [int]$LiveCount = 57600
 )
 $ErrorActionPreference = 'Stop'
 if (Test-Path $Root) { Remove-Item -Recurse -Force $Root }
@@ -106,6 +115,86 @@ if ($Guide) {
   & $gzip "$Root\guide-cut.xml.gz" ([long]($size * 0.4))
   Remove-Item $plain
   Write-Host ("demo guide: {0} channels, {1:N1} MB gz (cut copy {2:N1} MB)" -f $ids.Count, ((Get-Item "$Root\guide.xml.gz").Length / 1MB), ((Get-Item "$Root\guide-cut.xml.gz").Length / 1MB))
+}
+
+if ($Library) {
+  $xt = 'http://127.0.0.1:8798'
+  New-Item -ItemType Directory -Force -Path "$Root\library", "$Root\media" | Out-Null
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  $ci = [cultureinfo]::InvariantCulture
+  $titles = 'The Matrix', 'New York Stories', 'The Last Harbour', 'Night Train', 'Amelie', 'Zorba', 'Das Boot', 'Le Fabuleux Destin',
+    'The Return', 'Cinema Paradiso', 'Wild Strawberries', 'The Great Escape', 'Nine Lives', 'Neon Rain', 'The New World', 'Summer of 84',
+    (& $u 'Ni\u00f1o de Oro'), (& $u '\u00dcber den Wolken'), (& $u 'Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144'), (& $u '\u00c7i\u00e7ek Da\u011f\u0131'),
+    (& $u '\u039f \u0391\u03c1\u03c7\u03bf\u03bd\u03c4\u03b1\u03c2 \u03c4\u03c9\u03bd \u0394\u03b1\u03ba\u03c4\u03c5\u03bb\u03b9\u03c9\u03bd'), (& $u '\u0395\u03bb\u03bb\u03ac\u03b4\u03b1 \u03c3\u03c4\u03bf \u03a6\u03c9\u03c2'),
+    (& $u '\u041c\u0430\u0441\u0442\u0435\u0440 \u0438 \u041c\u0430\u0440\u0433\u0430\u0440\u0438\u0442\u0430'), (& $u '\u0421\u0442\u0430\u043b\u043a\u0435\u0440'),
+    'Sunset Boulevard', 'Midnight in the City', 'A Quiet Place Called Home', 'Rear Window', 'The Third Man', 'Red River', 'Blue Horizon', 'Gold Rush',
+    'Family Business', 'Kids on the Run', 'The Family Next Door', 'The Final Cut', 'Film Noir Nights', 'Paris, Texas', ('Les Mis' + (& $u '\u00e9') + 'rables'), 'Doctor Zhivago'
+  $veryLong = 'The Extraordinarily Long And Winding Title Of A Film That Somebody Decided Should Be Named After Its Entire Plot Including The Ending And The Sequel'
+  $cats = 'Action', 'Drama', ('Com' + (& $u '\u00e9') + 'die'), (& $u 'Th\u00e4triller'), 'Documentary', 'Kids', 'Family', 'Sci-Fi', 'Romance', 'Horror', (& $u '\u03a4\u03b1\u03b9\u03bd\u03af\u03b5\u03c2'), (& $u '\u0411\u043e\u0435\u0432\u0438\u043a\u0438'), 'Classics', 'Premieres', '4K'
+
+  function Cats([string]$file, [int]$count, [string]$prefix) {
+    $w = New-Object System.IO.StreamWriter "$Root\library\$file.json", $false, $utf8
+    $w.Write('[')
+    for ($c = 0; $c -lt $count; $c++) {
+      $nm = '{0} | {1} {2}' -f $countries[$c % 12], $cats[$c % $cats.Count], ([math]::Floor($c / 12) + 1)
+      if ($c -eq 7) { $nm = "$prefix | An Extremely Long Category Name That Must Ellipsize Cleanly In The Narrow Pane Of The Library" }
+      if ($c) { $w.Write(',') }
+      $w.Write(('{{"category_id":"{0}","category_name":"{1}","parent_id":0}}' -f $c, $nm))
+    }
+    $w.Write(']'); $w.Close()
+  }
+  Cats 'get_live_categories' 480 'Live'
+  Cats 'get_vod_categories' 900 'Movies'
+  Cats 'get_series_categories' 300 'Series'
+
+  $w = New-Object System.IO.StreamWriter "$Root\library\get_live_streams.json", $false, $utf8
+  $w.Write('[')
+  for ($i = 0; $i -lt $LiveCount; $i++) {
+    $country = $countries[$i % 12]
+    $nm = '{0}: {1} {2}' -f $country, $brands[$i % $brands.Count], ([math]::Floor($i / $brands.Count) + 1)
+    if ($i -gt 0) { $w.Write(',') }
+    $w.Write(('{{"num":{0},"name":"{1}","stream_type":"live","stream_id":{2},"stream_icon":"{3}/logo/{4}.png","epg_channel_id":"","added":"1700000000","category_id":"{5}","category_ids":[{5}]}}' -f ($i + 1), $nm, ($i + 1), 'http://127.0.0.1:8799', $i, ($i % 480)))
+  }
+  $w.Write(']'); $w.Close()
+
+  $w = New-Object System.IO.StreamWriter "$Root\library\get_vod_streams.json", $false, $utf8
+  $w.Write('[')
+  for ($i = 0; $i -lt $Movies; $i++) {
+    $t = $titles[$i % $titles.Count]
+    $nm = if ($i % 211 -eq 210) { "$veryLong $i" } elseif ($i -lt $titles.Count) { $t } else { '{0} {1}' -f $t, ([math]::Floor($i / $titles.Count) + 1) }
+    $year = 1950 + ($i * 7) % 77
+    $rating = if ($i % 9 -eq 0) { '' } else { (5 + ($i * 7) % 50 / 10.0).ToString('0.0', $ci) }
+    $poster = if ($i % 97 -eq 96) { '' } else { ',"stream_icon":"{0}/poster/{1}.png"' -f $xt, ($i + 1) }
+    if ($i -gt 0) { $w.Write(',') }
+    $w.Write(('{{"num":{0},"name":"{1}","stream_type":"movie","stream_id":{2}{3},"rating":"{4}","year":"{5}","added":"{6}","category_id":"{7}","category_ids":[{7}],"container_extension":"mkv"}}' -f ($i + 1), $nm, ($i + 1), $poster, $rating, $year, (1700000000 + $i * 60), ($i % 900)))
+  }
+  $w.Write(']'); $w.Close()
+
+  $w = New-Object System.IO.StreamWriter "$Root\library\get_series.json", $false, $utf8
+  $w.Write('[')
+  for ($i = 0; $i -lt $SeriesCount; $i++) {
+    $t = $titles[($i * 3) % $titles.Count]
+    $nm = if ($i % 211 -eq 210) { "$veryLong $i" } elseif ($i -lt $titles.Count) { "$t (Series)" } else { '{0} {1}' -f $t, ([math]::Floor($i / $titles.Count) + 1) }
+    $rating = if ($i % 9 -eq 0) { '' } else { (5 + ($i * 7) % 50 / 10.0).ToString('0.0', $ci) }
+    if ($i -gt 0) { $w.Write(',') }
+    $w.Write(('{{"num":{0},"name":"{1}","series_id":{2},"cover":"{3}/poster/{2}.png","rating":"{4}","year":"{5}","last_modified":"{6}","category_id":"{7}","category_ids":[{7}]}}' -f ($i + 1), $nm, ($i + 1), $xt, $rating, (1950 + ($i * 7) % 77), (1700000000 + $i * 60), ($i % 300)))
+  }
+  $w.Write(']'); $w.Close()
+
+  $clip = "$Root\media\clip.mkv"
+  if (-not (Test-Path $clip)) {
+    $repo = Split-Path -Parent $PSScriptRoot
+    $keep = "$repo\artifacts\m4-demo-clip.mkv" # one 10-minute encode is reused by later demo roots
+    if (Test-Path $keep) { Copy-Item $keep $clip }
+    else {
+      $env:ZAPLINE_DEMO_MEDIA = $clip
+      Push-Location $repo
+      try { & dotnet test tests\Zapline.Player.Tests --filter FullyQualifiedName~DemoMediaTests; if ($LASTEXITCODE -ne 0) { throw 'demo clip generation failed' } }
+      finally { Pop-Location; Remove-Item Env:\ZAPLINE_DEMO_MEDIA }
+      Copy-Item $clip $keep
+    }
+  }
+  Write-Host ("demo library: {0} live, {1} movies, {2} series, clip {3:N1} MB" -f $LiveCount, $Movies, $SeriesCount, ((Get-Item $clip).Length / 1MB))
 }
 
 if (-not $Empty) {

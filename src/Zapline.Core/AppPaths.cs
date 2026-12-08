@@ -17,6 +17,9 @@ public sealed record AppPaths(string DataRoot, bool IsPortable)
 
     public string BackdropCache => Path.Combine(DataRoot, "cache", "backdrops");
 
+    /// <summary>mpv's compiled-shader cache (<c>gpu-shader-cache-dir</c>): spares the first frames of each video format a compile on the render thread.</summary>
+    public string ShaderCache => Path.Combine(DataRoot, "cache", "shaders");
+
     public string Logs => Path.Combine(DataRoot, "logs");
 
     public string ProfileDatabase(string profileId) => Path.Combine(DataRoot, "profiles", profileId + ".db");
@@ -43,6 +46,7 @@ public sealed record AppPaths(string DataRoot, bool IsPortable)
         Directory.CreateDirectory(ThumbCache);
         Directory.CreateDirectory(PosterCache);
         Directory.CreateDirectory(BackdropCache);
+        Directory.CreateDirectory(ShaderCache);
         Directory.CreateDirectory(Logs);
     }
 }

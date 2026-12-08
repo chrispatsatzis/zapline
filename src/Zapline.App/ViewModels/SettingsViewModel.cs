@@ -162,6 +162,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     internal async Task<string?> SaveSourceAsync(SourceEditorViewModel e, SourceItem row)
     {
         var connectionChanged = e.ConnectionChanged;
+        var guideAddressLost = false;
         try
         {
             var (updated, error) = await Task.Run<(Profile?, string?)>(() =>
@@ -188,7 +189,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     M3uFilePath = e.IsM3uFile ? e.M3uFilePath.Trim() : current.M3uFilePath,
                 };
                 ProfileSecrets? secrets = null;
-                if (e.Username.Length > 0 || e.Password.Length > 0 || e.M3uUrl.Trim().Length > 0)
+                if (e.IsM3uFile && !_store.CanReadSecrets(current))
+                {
+                    // A file source has no credential boxes: clear the unreadable blobs, the next sync learns the pairs from the file again.
+                    guideAddressLost = _store.HasGuideAddress(current.Id);
+                    secrets = ProfileSecrets.None with { StreamCredentials = [], XmltvUrl = "" };
+                }
+                else if (e.Username.Length > 0 || e.Password.Length > 0 || e.M3uUrl.Trim().Length > 0)
                 {
                     var unreadable = false;
                     ProfileSecrets stored;
@@ -213,9 +220,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                         XtreamUsername = e.Username.Length > 0 ? e.Username : stored.XtreamUsername,
                         XtreamPassword = e.Password.Length > 0 ? e.Password : stored.XtreamPassword,
                         M3uUrl = e.M3uUrl.Trim().Length > 0 ? e.M3uUrl.Trim() : stored.M3uUrl,
-                        StreamCredentials = null, // keep
-                        XmltvUrl = null,          // keep
+                        // Unreadable blobs are cleared (the next sync learns the stream credentials again; the guide address is entered again); readable ones are kept.
+                        StreamCredentials = unreadable ? [] : null,
+                        XmltvUrl = unreadable ? "" : null,
                     };
+                    guideAddressLost = unreadable && _store.HasGuideAddress(current.Id);
                 }
 
                 _store.Update(edited, secrets);
@@ -243,6 +252,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
 
         await RefreshAsync();
+        if (guideAddressLost)
+        {
+            Message = "Saved. Enter the guide address again in Settings → Guide.";
+        }
+
         return null;
     }
 

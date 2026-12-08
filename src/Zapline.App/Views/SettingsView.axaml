@@ -207,6 +207,22 @@
               </ComboBox>
             </StackPanel>
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding PlaybackNote}" />
+            <StackPanel Spacing="4">
+              <TextBlock Text="Deinterlace" Classes="label" />
+              <ComboBox SelectedIndex="{Binding DeinterlaceIndex}" MinWidth="160" AutomationProperties.Name="Deinterlace">
+                <ComboBoxItem Content="Automatic" />
+                <ComboBoxItem Content="Off" />
+              </ComboBox>
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding DeinterlaceNote}" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Even out film frame timing" Classes="label" />
+              <ComboBox SelectedIndex="{Binding EvenFilmTimingIndex}" MinWidth="160" AutomationProperties.Name="Even out film frame timing">
+                <ComboBoxItem Content="Automatic" />
+                <ComboBoxItem Content="Off" />
+              </ComboBox>
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding EvenFilmTimingNote}" />
+            </StackPanel>
           </StackPanel>
         </Border>
 
@@ -214,7 +230,7 @@
         <Border x:Name="GuideCard" Classes="card">
           <StackPanel Spacing="14">
             <TextBlock Text="Guide" Classes="title" />
-            <v:GuideSettingsPanel DataContext="{Binding Guide}" MaxWidth="420" HorizontalAlignment="Left" />
+            <v:GuideSettingsPanel DataContext="{Binding Guide}" HorizontalAlignment="Stretch" />
           </StackPanel>
         </Border>
 

@@ -62,16 +62,29 @@ public sealed partial class PlayerOverlay : UserControl
         ShowChrome(true);
         _hide.Stop();
         _hide.Start();
-        Cursor = Cursor.Default;
     }
+
+    /// <summary>How long the chrome (and the fullscreen pointer) stays up without a pointer move or zap.</summary>
+    public TimeSpan HideDelay
+    {
+        get => _hide.Interval;
+        set => _hide.Interval = value;
+    }
+
+    /// <summary>True while the pointer should be hidden: fullscreen with the chrome gone. The window applies it, so it holds wherever the pointer rests.</summary>
+    public bool PointerHidden { get; private set; }
+
+    public event Action? PointerHiddenChanged;
 
     private void ShowChrome(bool show)
     {
         Chrome.Opacity = show ? 1 : 0;
         Chrome.IsHitTestVisible = show;
-        if (!show && _fullscreen)
+        var hidden = !show && _fullscreen; // the pointer hides with the chrome in fullscreen only
+        if (hidden != PointerHidden)
         {
-            Cursor = new Cursor(StandardCursorType.None); // hide the pointer with the chrome in fullscreen
+            PointerHidden = hidden;
+            PointerHiddenChanged?.Invoke();
         }
     }
 

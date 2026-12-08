@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Zapline.App.Controls;
 using Zapline.App.Stats;
+using Avalonia.Threading;
 using Zapline.Player;
 
 namespace Zapline.App.ViewModels;
@@ -20,6 +22,8 @@ public sealed partial class StatsViewModel : ObservableObject
     private readonly Func<bool> _film;
     private readonly Func<bool> _isVod; // U2: a movie or episode is a "Title", not a "Channel"
     private readonly ProcessSampler _process = new();
+    private readonly UiStallMonitor _stalls = new();
+    private readonly GcPauseSampler _gc = new();
     private CancellationTokenSource? _cts;
     private Task? _inflight;
     private long? _lastDecoderDrops;
@@ -99,6 +103,7 @@ public sealed partial class StatsViewModel : ObservableObject
         cts?.Dispose();
         if (!IsVisible || !IsHostShown)
         {
+            _stalls.Stop();
             return;
         }
 
@@ -108,6 +113,8 @@ public sealed partial class StatsViewModel : ObservableObject
             _lastDecoderDrops = null;
             _lastVoDrops = null;
             _process.Reset();
+            _gc.Reset();
+            _stalls.Start();
             BufferHealth.Clear();
             Speed.Clear();
             _speedWindow.Clear();
@@ -138,7 +145,22 @@ public sealed partial class StatsViewModel : ObservableObject
                     return;
                 }
 
-                Apply(stats);
+                if (RenderFrameStats.Flowing)
+                {
+                    // Not in the same commit as a video frame: wait for one to be composed, then update in the gap before the next.
+                    await RenderFrameStats.AfterNextFrameAsync(TimeSpan.FromMilliseconds(100), ct);
+                    if (ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    await Dispatcher.UIThread.InvokeAsync(() => Apply(stats), DispatcherPriority.Background, ct);
+                }
+                else
+                {
+                    Apply(stats);
+                }
+
                 await Task.Delay(_interval, ct);
             }
             catch (OperationCanceledException)
@@ -172,7 +194,10 @@ public sealed partial class StatsViewModel : ObservableObject
         }
 
         var estimate = stats.VideoBitrate is > 0 ? null : StatsFormatter.EstimateVideoBitrate([.. _speedWindow], stats.AudioBitrate);
-        var rows = StatsFormatter.Rows(stats, _channel(), RenderCadence.Sample(), cpu, workingSet, Secrets(), estimate, _aspect(), _film(), _isVod() ? "Title" : "Channel");
+        var (stallCount, stallLongest) = _stalls.Summary();
+        var (gcPause, gen2) = _gc.Sample();
+        var diagnostics = new StallSample(RenderCallStats.MaxMs(), stallCount, stallLongest, gcPause, gen2);
+        var rows = StatsFormatter.Rows(stats, _channel(), RenderCadence.Sample(), cpu, workingSet, Secrets(), estimate, _aspect(), _film(), _isVod() ? "Title" : "Channel", diagnostics);
         if (Rows.Count == rows.Count)
         {
             for (var i = 0; i < rows.Count; i++)

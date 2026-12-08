@@ -15,8 +15,9 @@ public sealed class ScheduleScrollTests
     public async Task Schedule_ShowsTheCurrentProgramme_AfterAGuideHandOffAndLeavingFullscreen()
     {
         using var cat = await TestCatalog.CreateAsync(200, 5);
-        await TestGuide.AddAsync(cat.Repo.Database, 20, DateTimeOffset.UtcNow.AddHours(-30), 80, 30); // half-hourly: the current one is deep in the day
-        var shell = new ShellViewModel(cat.Store, cat.Sync, new PlayerViewModel(new FakePlayer(), null), TestHttp.Client(), TimeProvider.System,
+        var clock = new TestClock();
+        await TestGuide.AddAsync(cat.Repo.Database, 20, clock.GetUtcNow().AddHours(-30), 80, 30); // half-hourly: the current one is deep in the day
+        using var shell = new ShellViewModel(cat.Store, cat.Sync, new PlayerViewModel(new FakePlayer(), null), TestHttp.Client(), clock,
             new LiveTimings(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5)));
         var window = new MainWindow { DataContext = shell, Width = 1360, Height = 820 };
         window.Show();

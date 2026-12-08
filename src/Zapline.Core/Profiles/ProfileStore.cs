@@ -463,6 +463,29 @@ public sealed class ProfileStore : IAudioSettings
         }
     }
 
+    /// <summary>True when a custom guide address is stored (not decrypted: it works when the blob is unreadable).</summary>
+    public bool HasGuideAddress(string id)
+    {
+        lock (_gate)
+        {
+            return _file.Profiles.FirstOrDefault(p => p.Id == id)?.ProtectedXmltvUrl is not null;
+        }
+    }
+
+    /// <summary>False when the profile's saved secrets can't be decrypted on this PC.</summary>
+    public bool CanReadSecrets(Profile profile)
+    {
+        try
+        {
+            _ = GetSecrets(profile);
+            return true;
+        }
+        catch (SourceException)
+        {
+            return false;
+        }
+    }
+
     /// <exception cref="SourceException">CredentialsNeeded when the protector can't decrypt (moved PC/user) or the profile no longer exists.</exception>
     public ProfileSecrets GetSecrets(Profile profile)
     {

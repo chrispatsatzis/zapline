@@ -196,6 +196,77 @@ public sealed class EpgWriterTests
     }
 
     [Fact]
+    public async Task Programmes_RoundTripTextExactly_NullAndEmptyDescriptions_LongAndNonAsciiValues_AndDuplicatesAreIgnored()
+    {
+        using var dir = new TempDir();
+        using var db = await CatalogWriterTests.NewDb(dir);
+        var longTitle = new string('é', 700); // 1400 UTF-8 bytes: past the stack buffer
+        var emoji = "Fußball 😀 日本語";
+        var programmes = new[]
+        {
+            new XmltvProgramme("a", T0, T0 + 3600, emoji, "with description"),
+            new XmltvProgramme("a", T0 + 3600, T0 + 7200, longTitle, null),
+            new XmltvProgramme("a", T0 + 7200, T0 + 10800, "empty", ""),
+            new XmltvProgramme("a", T0, T0 + 3600, "duplicate start", "ignored"),
+        };
+
+        var outcome = await Guide(db, [("a", ["A"])], programmes, batch: 3); // the duplicate lands in the second batch... and in the first
+
+        Assert.Equal(3, outcome.Programmes);
+        var rows = await db.ReadAsync(conn =>
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT title, description, end_utc FROM programmes ORDER BY start_utc";
+            using var r = cmd.ExecuteReader();
+            var list = new List<(string, string?, long)>();
+            while (r.Read())
+            {
+                list.Add((r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetInt64(2)));
+            }
+
+            return list;
+        });
+        Assert.Equal([(emoji, "with description", T0 + 3600), (longTitle, null, T0 + 7200), ("empty", "", T0 + 10800)], rows);
+    }
+
+    [Fact]
+    public async Task AFailingInsert_ThrowsFromTheFlush_RollsBack_AndLeavesTheDatabaseUsable()
+    {
+        using var dir = new TempDir();
+        using var db = await CatalogWriterTests.NewDb(dir);
+        await Guide(db, [("a", ["A"])], [P("a", 0, "Kept")]);
+        var w = new EpgWriter(db, 2);
+        await w.BeginAsync(default);
+        await db.WriteAsync(conn => ProfileDatabase.Execute(conn,
+            "CREATE TRIGGER boom BEFORE INSERT ON programmes_staging WHEN NEW.title = 'bad' BEGIN SELECT RAISE(ABORT, 'boom'); END"));
+        await w.AddProgrammeAsync(P("a", 1, "good"), default);
+
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(async () => await w.AddProgrammeAsync(P("a", 2, "bad"), default));
+        await w.AbortAsync();
+
+        Assert.Equal("Kept", await db.ReadAsync(conn => MigrationsTests.Scalar<string>(conn, "SELECT group_concat(title) FROM programmes")));
+        await Guide(db, [("a", ["A"])], [P("a", 3, "After")]); // the single writer is not left inside a transaction or with a live statement
+        Assert.Equal("After", await db.ReadAsync(conn => MigrationsTests.Scalar<string>(conn, "SELECT group_concat(title) FROM programmes")));
+    }
+
+    [Fact]
+    public async Task ACancelledFlush_RollsBack_AndLeavesTheDatabaseUsable()
+    {
+        using var dir = new TempDir();
+        using var db = await CatalogWriterTests.NewDb(dir);
+        var w = new EpgWriter(db, 1);
+        await w.BeginAsync(default);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await w.AddProgrammeAsync(P("a", 0, "x"), cts.Token));
+        await w.AbortAsync();
+
+        await Guide(db, [("a", ["A"])], [P("a", 1, "Fine")]);
+        Assert.Equal("Fine", await db.ReadAsync(conn => MigrationsTests.Scalar<string>(conn, "SELECT group_concat(title) FROM programmes")));
+    }
+
+    [Fact]
     public async Task Begin_DropsAProgrammesOldLeftByACrashedImport()
     {
         using var dir = new TempDir();

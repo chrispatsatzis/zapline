@@ -32,6 +32,27 @@ public sealed class SettingsViewTests
         window.Close();
     }
 
+    /// <summary>V26: the Guide card's content fills the card instead of stopping at a fixed width.</summary>
+    [AvaloniaFact]
+    public async Task GuideCard_ContentFillsTheCard()
+    {
+        using var lib = await TestLibrary.CreateAsync();
+        var window = new MainWindow { DataContext = lib.Shell, Width = 1360, Height = 820 };
+        window.Show();
+        await lib.Shell.ShowSettingsCommand.ExecuteAsync(null);
+        for (var i = 0; i < 3; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+
+        var card = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "GuideCard");
+        var panel = card.GetVisualDescendants().OfType<GuideSettingsPanel>().Single();
+        var inner = card.Bounds.Width - card.Padding.Left - card.Padding.Right - card.BorderThickness.Left - card.BorderThickness.Right;
+        Assert.True(panel.Bounds.Width >= inner - 0.5, $"panel {panel.Bounds.Width} in a card with {inner} to fill");
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task CtrlSeven_OpensSettings_AndLeavesFullscreen()
     {

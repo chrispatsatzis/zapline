@@ -52,6 +52,42 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaFact]
+    public async Task ASyncWhileAChannelPlays_ChangesTheListInPlace_AndTheListBoxFollows()
+    {
+        var (window, shell, cat, player) = await Open(channels: 30);
+        using var _c = cat;
+        var live = shell.Live!;
+        var list = Find<ListBox>(window, "ChannelList");
+        await TestCatalog.Until(() => list.GetRealizedContainers().Any());
+        await live.Channels!.EnsurePageAsync(3);
+        live.SelectedChannel = live.Channels[3];
+        await TestCatalog.Until(() => shell.Player.HasStream);
+        var key = live.SelectedChannel!.Key;
+        var source = live.Channels;
+
+        var sb = new System.Text.StringBuilder("#EXTM3U\n");
+        foreach (var i in Enumerable.Range(2, 40))
+        {
+            sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"#EXTINF:-1 group-title=\"Group {i % 3}\",Channel {i}\nhttp://h/live/u/p/{1000 + i}.ts\n");
+        }
+
+        await File.WriteAllTextAsync(cat.PlaylistPath, sb.ToString());
+        await cat.Sync.SyncAsync(cat.Profile, null, default);
+        await live.ReloadAsync();
+        await TestCatalog.Until(() => list.ItemCount == 40); // the ListBox hears of the change through a posted notification
+        window.UpdateLayout();
+
+        Assert.Same(source, live.Channels);
+        Assert.Equal(key, (list.SelectedItem as ChannelItem)?.Key);
+        Assert.Equal(1, list.SelectedIndex); // Channel 3 is now row 1
+        Assert.Contains(list.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Channel 2");
+        Assert.DoesNotContain(list.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Channel 0");
+        Assert.True(shell.Player.HasStream);
+        Assert.Equal(0, player.Stops);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task NoProfiles_ShowsXtreamFirstOnboarding()
     {
         var (window, _, cat, _) = await Open(removeProfile: true);

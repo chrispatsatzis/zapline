@@ -75,20 +75,27 @@ function Log($m) { $line = '{0,7} ms  {1}' -f $clock.ElapsedMilliseconds, $m; Ad
 
 function Capture($h, $name) {
   $main = New-Object ZW+RECT; [void][ZW]::GetWindowRect($h, [ref]$main)
-  $bmp = New-Object System.Drawing.Bitmap ($main.R - $main.L), ($main.B - $main.T)
-  $g = [System.Drawing.Graphics]::FromImage($bmp)
   $others = @([ZW]::ProcessWindows([uint32]$proc.Id) | Where-Object { $_ -ne $h })
   [array]::Reverse($others)
+  # The picture covers the main window and any open popup, flyout or menu of this process, even where one hangs out past the window edge.
+  $l = $main.L; $t = $main.T; $r = $main.R; $b = $main.B
+  foreach ($w in $others) {
+    $q = New-Object ZW+RECT; [void][ZW]::GetWindowRect($w, [ref]$q)
+    if ($q.R - $q.L -le 0 -or $q.B - $q.T -le 0) { continue }
+    $l = [math]::Min($l, $q.L); $t = [math]::Min($t, $q.T); $r = [math]::Max($r, $q.R); $b = [math]::Max($b, $q.B)
+  }
+  $bmp = New-Object System.Drawing.Bitmap ($r - $l), ($b - $t)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
   $count = 0
   foreach ($w in @($h) + @($others)) {
-    $r = New-Object ZW+RECT; [void][ZW]::GetWindowRect($w, [ref]$r)
-    $ww = $r.R - $r.L; $wh = $r.B - $r.T
+    $q = New-Object ZW+RECT; [void][ZW]::GetWindowRect($w, [ref]$q)
+    $ww = $q.R - $q.L; $wh = $q.B - $q.T
     if ($ww -le 0 -or $wh -le 0) { continue }
     $part = New-Object System.Drawing.Bitmap $ww, $wh
     $pg = [System.Drawing.Graphics]::FromImage($part); $dc = $pg.GetHdc()
     $ok = [ZW]::PrintWindow($w, $dc, 2)
     $pg.ReleaseHdc($dc); $pg.Dispose()
-    if ($ok) { $g.DrawImage($part, $r.L - $main.L, $r.T - $main.T); $count++ }
+    if ($ok) { $g.DrawImage($part, $q.L - $l, $q.T - $t); $count++ }
     $part.Dispose()
   }
   $g.Dispose()
@@ -100,7 +107,7 @@ function Capture($h, $name) {
 # name = virtual key, scan code, extended-key flag
 $Keys = @{
   Up = 0x26, 0x48, 1; Down = 0x28, 0x50, 1; Left = 0x25, 0x4B, 1; Right = 0x27, 0x4D, 1; PageUp = 0x21, 0x49, 1; PageDown = 0x22, 0x51, 1
-  Home = 0x24, 0x47, 1; End = 0x23, 0x4F, 1; Enter = 0x0D, 0x1C, 0; Esc = 0x1B, 0x01, 0
+  Home = 0x24, 0x47, 1; End = 0x23, 0x4F, 1; Apps = 0x5D, 0x5D, 1; Enter = 0x0D, 0x1C, 0; Esc = 0x1B, 0x01, 0
   A = 0x41, 0x1E, 0; M = 0x4D, 0x32, 0; Add = 0x6B, 0x4E, 0; Subtract = 0x6D, 0x4A, 0; OemPlus = 0xBB, 0x0D, 0; OemMinus = 0xBD, 0x0C, 0
   Space = 0x20, 0x39, 0; Back = 0x08, 0x0E, 0; Tab = 0x09, 0x0F, 0; F = 0x46, 0x21, 0; I = 0x49, 0x17, 0; R = 0x52, 0x13, 0; S = 0x53, 0x1F, 0
   D0 = 0x30, 0x0B, 0; D1 = 0x31, 0x02, 0; D2 = 0x32, 0x03, 0; D3 = 0x33, 0x04, 0; D4 = 0x34, 0x05, 0

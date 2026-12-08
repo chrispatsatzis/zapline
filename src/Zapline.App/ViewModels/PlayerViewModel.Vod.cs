@@ -38,6 +38,7 @@ public sealed partial class PlayerViewModel
     public partial bool IsScrubbing { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsPlayIcon))]
     public partial bool IsEnded { get; private set; }
 
     /// <summary>The VOD load the position and track events must belong to (null when no VOD plays).</summary>

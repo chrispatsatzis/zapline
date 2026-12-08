@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -30,6 +31,7 @@ public sealed partial class MoviesView : UserControl
         {
             _hooked = page;
             page.SelectionRestored += OnSelectionRestored;
+            page.PropertyChanged += OnPagePropertyChanged;
         }
     }
 
@@ -44,13 +46,41 @@ public sealed partial class MoviesView : UserControl
         if (_hooked is { } page)
         {
             page.SelectionRestored -= OnSelectionRestored;
+            page.PropertyChanged -= OnPagePropertyChanged;
             _hooked = null;
+        }
+    }
+
+    /// <summary>
+    /// A new list (category, sort or filter change, refresh) starts at its top: the ListBox would otherwise keep the old pixel
+    /// offset and show the new list from somewhere in the middle (visual review V4). A re-selected row is scrolled into view
+    /// afterwards by <see cref="OnSelectionRestored"/>, which runs at a lower priority.
+    /// </summary>
+    private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LibraryPageViewModel.Items))
+        {
+            ResetScroll();
+            Dispatcher.UIThread.Post(ResetScroll, DispatcherPriority.Loaded);
+        }
+    }
+
+    private void ResetScroll()
+    {
+        if (MovieList.Scroll is { } scroll && scroll.Offset.Y > 0)
+        {
+            scroll.Offset = new Vector(scroll.Offset.X, 0);
         }
     }
 
     /// <summary>After a reload re-selected a row (the player view closed, a swap): the keyboard goes back to it, but never from the filter box (review I3).</summary>
     private void OnSelectionRestored(int index) => Dispatcher.UIThread.Post(() =>
     {
+        if (IsEffectivelyVisible && index < MovieList.ItemCount)
+        {
+            MovieList.ScrollIntoView(index);
+        }
+
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
         if (IsEffectivelyVisible && (focused is null || (this.IsVisualAncestorOf(focused) && focused is not TextBox)))
         {

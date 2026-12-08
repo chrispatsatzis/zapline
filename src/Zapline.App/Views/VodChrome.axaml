@@ -61,8 +61,8 @@
           <Button x:Name="VodPauseButton" Classes="chrome-icon" ToolTip.Tip="Play/pause (Space)" Command="{Binding Player.TogglePauseCommand}"
                   AutomationProperties.Name="Play or pause">
             <Panel>
-              <TextBlock Classes="icon" Text="{StaticResource IconPause}" IsVisible="{Binding !Player.IsPaused}" />
-              <TextBlock Classes="icon" Text="{StaticResource IconPlay}" IsVisible="{Binding Player.IsPaused}" />
+              <TextBlock Classes="icon" Text="{StaticResource IconPause}" IsVisible="{Binding !Player.ShowsPlayIcon}" />
+              <TextBlock Classes="icon" Text="{StaticResource IconPlay}" IsVisible="{Binding Player.ShowsPlayIcon}" />
             </Panel>
           </Button>
           <Button Classes="chrome-icon" ToolTip.Tip="Forward 10 s (→)" Command="{Binding Player.SeekForwardCommand}" AutomationProperties.Name="Forward 10 seconds"><TextBlock Classes="icon" Text="{StaticResource IconForward10}" /></Button>
