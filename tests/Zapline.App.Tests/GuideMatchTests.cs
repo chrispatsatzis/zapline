@@ -1,10 +1,30 @@
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Zapline.App.ViewModels;
+using Zapline.App.Views;
 
 namespace Zapline.App.Tests;
 
 public sealed class GuideMatchTests
 {
+    // Visual review V15/V16: the flyout hung out of a small window.
+    [AvaloniaTheory]
+    [InlineData(10, 10, PlacementMode.BottomEdgeAlignedLeft)]
+    [InlineData(500, 10, PlacementMode.BottomEdgeAlignedRight)]
+    [InlineData(10, 380, PlacementMode.TopEdgeAlignedLeft)]
+    [InlineData(500, 380, PlacementMode.TopEdgeAlignedRight)]
+    public void TheFlyout_PlacesItselfInsideTheWindow(double x, double y, PlacementMode expected)
+    {
+        var anchor = new Button { Content = "Change", Width = 60, Height = 24, Margin = new Thickness(x, y, 0, 0), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
+        var window = new Window { Width = 600, Height = 420, Content = anchor };
+        window.Show();
+        window.UpdateLayout();
+
+        Assert.Equal(expected, GuideMatchPanel.Fit(anchor, new GuideMatchPanel()));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task LiveDetail_ShowsTheMatch_PickingAnotherUpdatesNowNext()
     {

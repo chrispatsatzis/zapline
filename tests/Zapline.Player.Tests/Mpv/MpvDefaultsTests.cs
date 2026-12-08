@@ -8,6 +8,7 @@ public sealed class MpvDefaultsTests
     [InlineData("vo", "libmpv")]
     [InlineData("video-timing-offset", "0")]
     [InlineData("hwdec", "auto-safe")]
+    [InlineData("deinterlace", "auto")]
     [InlineData("cache", "yes")]
     [InlineData("demuxer-max-bytes", "64MiB")]
     [InlineData("cache-secs", "10")]

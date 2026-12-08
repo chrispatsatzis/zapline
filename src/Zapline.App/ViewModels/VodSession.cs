@@ -34,6 +34,7 @@ public sealed partial class VodSession : ObservableObject, IDisposable
     private readonly LibraryRepository _repo;
     private readonly TimeProvider _time;
     private readonly Func<VodItem, CancellationToken, Task<VodItem?>> _resolveNext;
+    private readonly Avalonia.Threading.Dispatcher _ui = Avalonia.Threading.Dispatcher.UIThread; // created on the UI thread; timer callbacks post to it
     private ITimer? _saveTimer;
     private ITimer? _countdownTimer;
     private CancellationTokenSource? _nextCts;
@@ -96,7 +97,7 @@ public sealed partial class VodSession : ObservableObject, IDisposable
         _player.IsVodView = true;
         _player.PositionApplied += OnPosition;
         _player.StatusApplied += OnStatus;
-        _saveTimer = _time.CreateTimer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() => Forget(SaveAsync())), null, SaveEvery, SaveEvery);
+        _saveTimer = _time.CreateTimer(_ => _ui.Post(() => Forget(SaveAsync())), null, SaveEvery, SaveEvery);
         Forget(LoadNextAsync());
     }
 
@@ -234,7 +235,7 @@ public sealed partial class VodSession : ObservableObject, IDisposable
     {
         StopCountdown();
         NextCountdown = CountdownSeconds;
-        _countdownTimer = _time.CreateTimer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(Tick), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        _countdownTimer = _time.CreateTimer(_ => _ui.Post(Tick), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
     private void Tick()

@@ -19,6 +19,44 @@ public sealed class SettingsSectionsTests
     }
 
     [AvaloniaFact]
+    public async Task Deinterlace_Persists_AndReachesThePlayerAtOnce()
+    {
+        var (lib, page, _) = await SettingsViewModelTests.Open();
+        using var _l = lib;
+        Assert.True(page.DeinterlaceAuto);
+        Assert.Equal(0, page.DeinterlaceIndex);
+        Assert.Empty(lib.Player.Deinterlaces); // loading the stored value is not a change
+
+        page.DeinterlaceIndex = 1;
+        await TestCatalog.Until(() => !lib.Cat.Store.Playback.Deinterlace);
+        Assert.Equal([false], lib.Player.Deinterlaces);
+        Assert.Contains("immediately", page.DeinterlaceNote);
+
+        page.DeinterlaceIndex = 0;
+        await TestCatalog.Until(() => lib.Cat.Store.Playback.Deinterlace);
+        Assert.Equal([false, true], lib.Player.Deinterlaces);
+    }
+
+    [AvaloniaFact]
+    public async Task EvenFilmTiming_DefaultsToAutomatic_Persists_AndReachesThePlayerAtOnce()
+    {
+        var (lib, page, _) = await SettingsViewModelTests.Open();
+        using var _l = lib;
+        Assert.True(page.EvenFilmTimingAuto);
+        Assert.Equal(0, page.EvenFilmTimingIndex);
+        Assert.Empty(lib.Player.EvenFilmTimings); // loading the stored value is not a change
+
+        page.EvenFilmTimingIndex = 1;
+        await TestCatalog.Until(() => !lib.Cat.Store.Playback.EvenFilmTiming);
+        Assert.Equal([false], lib.Player.EvenFilmTimings);
+        Assert.Contains("immediately", page.EvenFilmTimingNote);
+
+        page.EvenFilmTimingIndex = 0;
+        await TestCatalog.Until(() => lib.Cat.Store.Playback.EvenFilmTiming);
+        Assert.Equal([false, true], lib.Player.EvenFilmTimings);
+    }
+
+    [AvaloniaFact]
     public async Task DefaultUserAgent_SavesOncePerPause_NotPerKeystroke()
     {
         var (lib, page, _) = await SettingsViewModelTests.Open();

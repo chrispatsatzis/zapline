@@ -36,7 +36,13 @@ public sealed class StoredPlayback
     [JsonConverter(typeof(JsonStringEnumConverter<LiveFormatDefault>))]
     public LiveFormatDefault DefaultLiveFormat { get; set; }
 
-    public PlaybackSettings ToSettings() => new(HardwareDecoding, BufferMegabytes, DefaultUserAgent, DefaultLiveFormat);
+    /// <summary>Absent in files from before the deinterlace choice: automatic.</summary>
+    public bool Deinterlace { get; set; } = true;
+
+    /// <summary>Absent in files from before the film-timing choice: automatic.</summary>
+    public bool EvenFilmTiming { get; set; } = true;
+
+    public PlaybackSettings ToSettings() => new(HardwareDecoding, BufferMegabytes, DefaultUserAgent, DefaultLiveFormat, Deinterlace, EvenFilmTiming);
 
     public static StoredPlayback From(PlaybackSettings s) => new()
     {
@@ -44,6 +50,8 @@ public sealed class StoredPlayback
         BufferMegabytes = s.ClampedBuffer,
         DefaultUserAgent = string.IsNullOrWhiteSpace(s.DefaultUserAgent) ? null : s.DefaultUserAgent.Trim(),
         DefaultLiveFormat = s.DefaultLiveFormat,
+        Deinterlace = s.Deinterlace,
+        EvenFilmTiming = s.EvenFilmTiming,
     };
 }
 

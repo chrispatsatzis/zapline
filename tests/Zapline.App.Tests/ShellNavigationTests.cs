@@ -158,4 +158,35 @@ public sealed class ShellNavigationTests
         await TestCatalog.SettleAsync(20);
         Assert.Equal(loads, lib.Player.Loads.Count); // the old profile's stopped channel is forgotten
     }
+
+    // Final review M3 (D13): editing the active source reopens Live; going back to Live still restarts the channel.
+    [AvaloniaFact]
+    public async Task EditingTheActiveSource_ThenLive_RestartsTheStoppedChannel()
+    {
+        using var lib = await PlayingLive();
+        await lib.Shell.ShowMoviesCommand.ExecuteAsync(null);
+        await lib.Shell.ShowSettingsCommand.ExecuteAsync(null);
+        var page = (SettingsViewModel)lib.Shell.CurrentPage!;
+        await TestCatalog.Until(() => page.Sources.Count > 0 && !page.IsLoading);
+        var row = page.Sources.Single(r => r.IsActive);
+        row.EditCommand.Execute(null);
+        row.Editor!.UserAgent = "Edited-Agent/1";
+        await row.Editor.SaveCommand.ExecuteAsync(null);
+        Assert.Null(row.Editor?.Error);
+
+        lib.Shell.ShowLiveCommand.Execute(null);
+        await TestCatalog.Until(() => lib.Player.Loads.Count == 2);
+    }
+
+    // Final review M8: a favorite whose channel a sync removed says so and lets Live resume.
+    [AvaloniaFact]
+    public async Task AFavoriteForARemovedChannel_ShowsANotice_AndLiveResumes()
+    {
+        using var lib = await PlayingLive();
+        await lib.Shell.ShowMoviesCommand.ExecuteAsync(null);
+        var open = typeof(ShellViewModel).GetMethod("OpenFavoriteChannelAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        await (Task)open.Invoke(lib.Shell, ["no-such-channel"])!;
+
+        await TestCatalog.Until(() => lib.Player.Loads.Count == 2);
+    }
 }

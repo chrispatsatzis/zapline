@@ -48,10 +48,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _timings = timings ?? LiveTimings.Default;
         Player = player;
         LoadWarning = store.LoadWarning;
-        _sync.CatalogSwapped += id => Avalonia.Threading.Dispatcher.UIThread.Post(() => Forget(OnCatalogSwappedAsync(id)));
-        _sync.LibraryKindSwapped += (id, kind) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Forget(OnLibraryKindSwappedAsync(id, kind)));
-        _sync.LibrarySwapped += id => Avalonia.Threading.Dispatcher.UIThread.Post(() => ScheduleSearchIndex(id));
-        _sync.GuideSwapped += id => Avalonia.Threading.Dispatcher.UIThread.Post(() => Forget(OnGuideSwappedAsync(id)));
+        var ui = Avalonia.Threading.Dispatcher.UIThread; // captured on the UI thread: sync events come from background threads
+        _sync.CatalogSwapped += id => ui.Post(() => Forget(OnCatalogSwappedAsync(id)));
+        _sync.LibraryKindSwapped += (id, kind) => ui.Post(() => Forget(OnLibraryKindSwappedAsync(id, kind)));
+        _sync.LibrarySwapped += id => ui.Post(() => ScheduleSearchIndex(id));
+        _sync.GuideSwapped += id => ui.Post(() => Forget(OnGuideSwappedAsync(id)));
     }
 
     public PlayerViewModel Player { get; }
@@ -435,7 +436,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             OpenLibrary(profile, repo.Database);
             OpenSearchIndex(repo.Database);
             var live = new LiveViewModel(repo, profile, () => _store.GetSecrets(profile), Player, _timings, _time, epg);
-            live.RequestGuideUpdate = () => _store.Active is { } p ? UpdateGuideAfterAddressChangeAsync(p) : Task.CompletedTask;
+            live.RequestGuideUpdate = () => _store.Active is { } p && p.Id == profile.Id ? UpdateGuideAfterAddressChangeAsync(p) : Task.CompletedTask; // a pick that finishes after a switch must not update the other source
             _epg = epg;
             var old = _live;
             _live = live;

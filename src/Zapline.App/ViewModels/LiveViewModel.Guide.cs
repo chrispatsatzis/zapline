@@ -108,7 +108,7 @@ public sealed partial class LiveViewModel
                 await alsoChanged();
             }
 
-            if (needsUpdate && RequestGuideUpdate is { } update)
+            if (needsUpdate && !_disposed && RequestGuideUpdate is { } update)
             {
                 await update();
             }
@@ -318,20 +318,26 @@ public sealed partial class LiveViewModel
     /// Guide hand-off (spec §6.4): play <paramref name="channelKey"/> with <paramref name="categoryKey"/> (else All
     /// channels) as the zapping list, select its row, and go fullscreen when asked.
     /// </summary>
-    public async Task PlayFromGuideAsync(string? categoryKey, string channelKey, bool fullscreen)
+    /// <returns>False when the channel is no longer in the catalog (a sync removed it).</returns>
+    public async Task<bool> PlayFromGuideAsync(string? categoryKey, string channelKey, bool fullscreen)
     {
         if (_disposed)
         {
-            return;
+            return true;
         }
 
         var generation = NewPlayIntent();
         try
         {
             var info = await _repo.GetChannelAsync(channelKey, CancellationToken.None);
-            if (info is null || !IsCurrent(generation))
+            if (info is null)
             {
-                return;
+                return false;
+            }
+
+            if (!IsCurrent(generation))
+            {
+                return true;
             }
 
             var target = Categories.FirstOrDefault(c => c.Key == categoryKey) ?? Categories.FirstOrDefault(c => c.Key == CategoryItem.AllKey);
@@ -353,7 +359,7 @@ public sealed partial class LiveViewModel
 
             if (!IsCurrent(generation))
             {
-                return;
+                return true;
             }
 
             await StartWithCategoryLaunchAsync(info, generation);
@@ -366,5 +372,7 @@ public sealed partial class LiveViewModel
         {
             // the catalog is being swapped or closed
         }
+
+        return true;
     }
 }

@@ -137,6 +137,7 @@ public sealed partial class ShellViewModel
 
         var category = _live?.SelectedCategory?.Key;
         var channel = _live?.SelectedChannel?.Key;
+        var resume = _stoppedLiveKey; // D13: Live resumes after the edit; the reopen below would forget it
         DisposeLive();
         if (connectionChanged)
         {
@@ -145,6 +146,7 @@ public sealed partial class ShellViewModel
 
         await OpenLiveAsync(fresh, category, channel);
         StartRefreshTimer(fresh);
+        _stoppedLiveKey = resume;
         await ShowSettingsAsync();
         if (connectionChanged)
         {

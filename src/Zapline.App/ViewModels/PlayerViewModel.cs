@@ -69,9 +69,10 @@ public sealed partial class PlayerViewModel : ObservableObject
         player.SetMute(IsMuted);
         Stats = new StatsViewModel(player, () => Now is { } n ? (IsVodActive ? n.Name : $"{n.Number} {n.Name} ({n.Key})") : null,
             aspect: () => Aspect, film: () => FilmMode, isVod: () => IsVodActive);
-        player.StatusChanged += status => Dispatcher.UIThread.Post(() => Apply(status));
-        player.PositionChanged += p => Dispatcher.UIThread.Post(() => ApplyPosition(p));
-        player.TracksChanged += (r, t) => Dispatcher.UIThread.Post(() => ApplyTracks(r, t));
+        var ui = Dispatcher.UIThread; // captured on the UI thread: player events come from the worker
+        player.StatusChanged += status => ui.Post(() => Apply(status));
+        player.PositionChanged += p => ui.Post(() => ApplyPosition(p));
+        player.TracksChanged += (r, t) => ui.Post(() => ApplyTracks(r, t));
     }
 
     public MpvClient? Mpv { get; }
@@ -369,7 +370,11 @@ public sealed partial class PlayerViewModel : ObservableObject
     public partial bool IsPictureHidden { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsPlayIcon))]
     public partial bool IsPaused { get; set; }
+
+    /// <summary>The play/pause button shows its play icon: paused, or at the end of a movie or episode (where the button restarts it).</summary>
+    public bool ShowsPlayIcon => IsPaused || IsEnded;
 
     /// <summary>True from the first Play until Stop: drives the "nothing playing" placeholder in the preview pane.</summary>
     [ObservableProperty]

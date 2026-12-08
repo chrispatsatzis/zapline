@@ -195,9 +195,12 @@
   </Style>
   <Style Selector="Slider.seek /template/ Thumb">
     <Setter Property="Opacity" Value="0" />
+    <Setter Property="Width" Value="0" />
   </Style>
   <Style Selector="Slider.seek:pointerover /template/ Thumb">
     <Setter Property="Opacity" Value="1" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
   </Style>
 
   <!-- End card (D1): a raised panel over the dimmed last frame. -->

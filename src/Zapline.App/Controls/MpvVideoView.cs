@@ -25,6 +25,9 @@ public sealed class MpvVideoView : OpenGlControlBase
     /// <summary>Whether to flip vertically when rendering into Avalonia's FBO. Confirmed in Task 7 Step 6.</summary>
     private static readonly bool FlipY = true;
 
+    /// <summary>When mpv last released a frame (its update callback, on mpv's thread): with video-sync=audio, the frame's pts on the audio clock.</summary>
+    private static long _lastRelease;
+
     private MpvRenderContext? _render;
     private TopLevel? _topLevel;
 
@@ -62,7 +65,11 @@ public sealed class MpvVideoView : OpenGlControlBase
                 _render = new MpvRenderContext(
                     client,
                     gl.GetProcAddress,
-                    () => Dispatcher.UIThread.Post(RequestNextFrameRendering, DispatcherPriority.Render));
+                    () =>
+                    {
+                        Volatile.Write(ref _lastRelease, Stopwatch.GetTimestamp());
+                        Dispatcher.UIThread.Post(RequestNextFrameRendering, DispatcherPriority.Render);
+                    });
             }
             catch (Exception ex)
             {
@@ -78,17 +85,21 @@ public sealed class MpvVideoView : OpenGlControlBase
 
         // Same truncation as OpenGlControlBase.GetPixelSize (Avalonia 12.2.1), so mpv fills exactly Avalonia's FBO.
         var scaling = _topLevel?.RenderScaling ?? TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        var renderStart = Stopwatch.GetTimestamp();
         _render.Render(
             fb,
             Math.Max(1, (int)(Bounds.Width * scaling)),
             Math.Max(1, (int)(Bounds.Height * scaling)),
             FlipY);
+        RenderCallStats.Record(renderStart); // stats overlay "Render call": a shader compile or a stall shows up here
         _render.ReportSwap(); // mpv_render_context_* only, on the render thread (M1 rule)
 
         // Inside Compositor.Commit, so this is the batch carrying this frame; Rendered completes on Avalonia's render thread
         // once it is drawn and handed to DWM. That is the cadence that reaches the screen (stats overlay "App render").
+        // The release stamp rides along, so the cadence can tell the stream's own unevenness from what the app adds.
+        var released = Volatile.Read(ref _lastRelease);
         ElementComposition.GetElementVisual(this)?.Compositor.RequestCompositionBatchCommitAsync().Rendered
-            .ContinueWith(static _ => RenderFrameStats.Frame(),
+            .ContinueWith(static (_, state) => RenderFrameStats.Frame((long)state!, Stopwatch.GetTimestamp()), released,
                 CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 

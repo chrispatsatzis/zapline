@@ -5,6 +5,8 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Zapline.App.Stats;
+using Zapline.App.ViewModels;
 using Zapline.App.Views;
 using Zapline.Player;
 
@@ -203,6 +205,77 @@ public sealed class PlayerVodTests
         lib.Shell.Player.IsFullscreen = false;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(12, stats.Margin.Top);
+        lib.Shell.Player.Stats.IsVisible = false; // stops the UI-stall heartbeat timer
+        window.Close();
+    }
+
+    /// <summary>V24: at the 980x600 minimum the stats panel stops above the bottom controls and scrolls instead of running under them.</summary>
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StatsPanel_AtTheMinimumSize_StaysBetweenTheTopBarAndTheBottomControls(bool vod)
+    {
+        var (window, lib) = await Open();
+        using var _ = lib;
+        window.Width = 980;
+        window.Height = 600;
+        if (vod)
+        {
+            await lib.Shell.PlayVodAsync(TestLibrary.Movie(1));
+        }
+        else
+        {
+            var live = lib.Shell.Live!;
+            await live.Channels!.EnsurePageAsync(0);
+            live.SelectedChannel = live.Channels[0];
+            await TestCatalog.Until(() => lib.Player.Loads.Count == 1);
+            lib.Shell.Player.IsFullscreen = true;
+        }
+
+        lib.Shell.Player.Stats.IsVisible = true;
+        // A tall panel: more rows than 600 px can show.
+        for (var i = 0; i < 30; i++)
+        {
+            lib.Shell.Player.Stats.Rows.Add(new StatRowItem(new StatRow("Stream", "Row " + i, "value " + i)));
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+
+        Rect Bounds(Control c) => new(c.TranslatePoint(default, window)!.Value, c.Bounds.Size);
+        var panel = Find<Border>(window, "StatsPanel");
+        var panelBounds = Bounds(panel);
+        var controlsTop = vod ? Bounds(Find<StackPanel>(window, "BottomBar")).Top : Bounds(Find<Grid>(window, "ChromeGrid")).Top;
+        Assert.True(panelBounds.Bottom <= controlsTop, $"stats bottom {panelBounds.Bottom} runs under the controls at {controlsTop}");
+        if (vod)
+        {
+            Assert.True(panelBounds.Top >= Bounds(Find<Grid>(window, "TopBar")).Bottom, "stats start below the VOD top bar");
+        }
+
+        lib.Shell.Player.Stats.IsVisible = false; // stops the UI-stall heartbeat timer
+        window.Close();
+    }
+
+    /// <summary>V25: at the end of a movie the play/pause button shows play (it restarts), never pause.</summary>
+    [AvaloniaFact]
+    public async Task EndCard_TheButtonShowsPlay_NotPause()
+    {
+        var (window, lib) = await Open();
+        using var _ = lib;
+        await lib.Shell.PlayVodAsync(TestLibrary.Movie(1));
+        Assert.False(lib.Shell.Player.ShowsPlayIcon);
+
+        await lib.Player.RaiseAsync(new PlayerStatus(PlayerState.Ended));
+        await TestCatalog.Until(() => lib.Shell.Player.IsEnded);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(lib.Shell.Player.ShowsPlayIcon);
+        var icons = Find<Button>(window, "VodPauseButton").GetVisualDescendants().OfType<TextBlock>().ToList();
+        Assert.Equal(2, icons.Count);
+        Assert.Single(icons, t => t.IsVisible);
         window.Close();
     }
 

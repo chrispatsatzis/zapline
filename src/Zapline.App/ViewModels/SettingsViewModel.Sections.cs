@@ -39,6 +39,32 @@ public sealed partial class SettingsViewModel
         set => DefaultLiveFormat = (LiveFormatDefault)Math.Clamp(value, 0, 2);
     }
 
+    /// <summary>True is "Automatic" (mpv deinterlace=auto), false "Off". Applied to the running player at once.</summary>
+    [ObservableProperty]
+    public partial bool DeinterlaceAuto { get; set; } = true;
+
+    /// <summary>0 = Automatic, 1 = Off: the box's index over <see cref="DeinterlaceAuto"/>.</summary>
+    public int DeinterlaceIndex
+    {
+        get => DeinterlaceAuto ? 0 : 1;
+        set => DeinterlaceAuto = value != 1;
+    }
+
+    /// <summary>True is "Automatic" (re-space 24p film carried on a 30/60 fps timestamp grid), false "Off". Applied to the running player at once.</summary>
+    [ObservableProperty]
+    public partial bool EvenFilmTimingAuto { get; set; } = true;
+
+    /// <summary>0 = Automatic, 1 = Off: the box's index over <see cref="EvenFilmTimingAuto"/>.</summary>
+    public int EvenFilmTimingIndex
+    {
+        get => EvenFilmTimingAuto ? 0 : 1;
+        set => EvenFilmTimingAuto = value != 1;
+    }
+
+    public string EvenFilmTimingNote => "Smooths films that a channel sends with uneven frame timing. Applies immediately; film mode (R) takes over while it is on.";
+
+    public string DeinterlaceNote => "Deinterlacing applies immediately, without a restart. Film mode (R) turns it off while it is on.";
+
     /// <summary>D10: hardware decoding and the buffer are mpv options set when the player is created.</summary>
     public string PlaybackNote => "Changes apply the next time Zapline starts.";
 
@@ -63,6 +89,8 @@ public sealed partial class SettingsViewModel
         BufferMegabytes = playback.ClampedBuffer;
         DefaultUserAgent = playback.DefaultUserAgent ?? "";
         DefaultLiveFormat = playback.DefaultLiveFormat;
+        DeinterlaceAuto = playback.Deinterlace;
+        EvenFilmTimingAuto = playback.EvenFilmTiming;
         _loadingPlayback = false;
     }
 
@@ -163,11 +191,37 @@ public sealed partial class SettingsViewModel
         SavePlayback();
     }
 
+    partial void OnDeinterlaceAutoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DeinterlaceIndex));
+        if (_loadingPlayback)
+        {
+            return;
+        }
+
+        _shell.Player.Player.SetDeinterlace(value); // queued on the player worker; takes effect on the running stream
+        SavePlayback();
+    }
+
+    partial void OnEvenFilmTimingAutoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(EvenFilmTimingIndex));
+        if (_loadingPlayback)
+        {
+            return;
+        }
+
+        _shell.Player.Player.SetEvenFilmTiming(value); // queued on the player worker; takes effect on the running stream
+        SavePlayback();
+    }
+
     partial void OnDefaultLiveFormatChanged(LiveFormatDefault value)
     {
         OnPropertyChanged(nameof(DefaultLiveFormatIndex));
         SavePlayback();
     }
+
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
 
     private async void SavePlayback()
     {
@@ -176,15 +230,21 @@ public sealed partial class SettingsViewModel
             return;
         }
 
-        var settings = new PlaybackSettings(HardwareDecoding, BufferMegabytes, string.IsNullOrWhiteSpace(DefaultUserAgent) ? null : DefaultUserAgent.Trim(),
-            DefaultLiveFormat);
+        // Saves run one at a time, each from the values as they are when its turn comes, so an older snapshot can't land last.
+        await _saveGate.WaitAsync();
         try
         {
+            var settings = new PlaybackSettings(HardwareDecoding, BufferMegabytes, string.IsNullOrWhiteSpace(DefaultUserAgent) ? null : DefaultUserAgent.Trim(),
+                DefaultLiveFormat, DeinterlaceAuto, EvenFilmTimingAuto);
             await Task.Run(() => _store.SetPlayback(settings));
         }
         catch (Exception ex) when (ex is SettingsReadOnlyException or IOException or UnauthorizedAccessException)
         {
             Message = "Couldn't save that setting. Check that Zapline can write to its data folder.";
+        }
+        finally
+        {
+            _saveGate.Release();
         }
     }
 }

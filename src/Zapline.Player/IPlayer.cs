@@ -65,6 +65,17 @@ public interface IPlayer : IDisposable
     /// </summary>
     void SetFilmMode(bool on);
     /// <summary>
+    /// Deinterlacing: true is mpv's "auto" (interlaced frames only), false is "no". Applied to the running stream at once, not at the
+    /// next start; film mode overrides it while it is on. Queued.
+    /// </summary>
+    void SetDeinterlace(bool auto);
+    /// <summary>
+    /// "Even out film frame timing" (<see cref="EvenTiming"/>): true re-spaces 24p film that the stream stamps on a 30/60 fps grid,
+    /// automatically once the stream is known to be such; false never does. Applied to the running stream at once; film mode wins
+    /// while it is on. Queued.
+    /// </summary>
+    void SetEvenFilmTiming(bool auto);
+    /// <summary>
     /// The refresh rate of the monitor the video is on, for mpv's <c>display-fps-override</c> (the render API has no display to
     /// ask); null clears it. Queued.
     /// </summary>

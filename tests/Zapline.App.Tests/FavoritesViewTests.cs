@@ -36,6 +36,20 @@ public sealed class FavoritesViewTests
         return (window, page, list);
     }
 
+    // Visual review V12: a favorite row showed its own filled star next to the remove star.
+    [AvaloniaFact]
+    public async Task AFavoriteMovieRow_ShowsOneStar()
+    {
+        using var lib = await TestLibrary.CreateAsync();
+        var (window, _, list) = await OpenMovies(lib, 1);
+        Dispatcher.UIThread.RunJobs();
+
+        var row = list.ContainerFromIndex(0)!;
+        var stars = row.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text == "\uE735" && t.IsEffectivelyVisible);
+        Assert.Equal(1, stars);
+        window.Close();
+    }
+
     // Review I2: Enter on a favorite opens it (the ListBox consumed the key before).
     [AvaloniaFact]
     public async Task Enter_OnAFavoriteMovie_OpensMovies()

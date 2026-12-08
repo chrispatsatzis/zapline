@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Controls;
@@ -30,6 +31,34 @@ public sealed class SeriesViewTests
         Assert.Equal("Play S1 · E1", all.OfType<TextBlock>().First(t => t.Name == "PlayLabel").Text);
         Assert.Equal(2, all.OfType<ListBox>().First(l => l.Name == "SeasonTabs").ItemCount);
         Assert.Equal(6, all.OfType<ListBox>().First(l => l.Name == "EpisodeList").ItemCount);
+        window.Close();
+    }
+
+    // Visual review V5: eight seasons and Specials ran off the right edge of the detail pane, clipped.
+    [AvaloniaTheory]
+    [InlineData(1360)]
+    [InlineData(980)]
+    public async Task SeasonTabs_WrapInsteadOfRunningOffTheEdge(int width)
+    {
+        using var lib = await TestLibrary.CreateAsync(seasons: 9, episodesPerSeason: 2);
+        var window = new MainWindow { DataContext = lib.Shell, Width = width, Height = 820 };
+        window.Show();
+        await lib.Shell.ShowSeriesCommand.ExecuteAsync(null);
+        var page = (SeriesViewModel)lib.Shell.CurrentPage!;
+        await TestCatalog.Until(() => !page.IsListLoading);
+        await page.Items!.EnsurePageAsync(0);
+        page.SelectedItem = page.Items[0];
+        await TestCatalog.Until(() => page.Detail?.Seasons.Count == 9);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var tabs = window.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "SeasonTabs");
+        for (var i = 0; i < 9; i++)
+        {
+            var tab = tabs.ContainerFromIndex(i)!;
+            Assert.True(tab.TranslatePoint(new Point(tab.Bounds.Width, 0), tabs)!.Value.X <= tabs.Bounds.Width + 0.5, $"tab {i} is clipped");
+        }
+
         window.Close();
     }
 

@@ -115,6 +115,9 @@ public sealed class PlaybackWatchdog(WatchdogOptions options)
     /// <summary>The file opened, so any network error recorded so far is stale (e.g. a late log line from an earlier attempt).</summary>
     public void OnFileLoaded() => _networkError = null;
 
+    /// <summary>True when a network error (log line) was seen for the current attempt.</summary>
+    public bool HasNetworkError => _networkError is not null;
+
     public void OnNetworkError(NetworkError error)
     {
         if (_networkError?.HttpStatus is not null && error.HttpStatus is null)

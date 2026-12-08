@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Zapline.App.Controls;
 using Zapline.App.Stats;
 using Zapline.Player;
 
@@ -30,6 +32,47 @@ public sealed class StatsFormatterTests
     [InlineData("", "software")]
     [InlineData(null, "n/a")]
     public void Hwdec_IsExplicit(string? current, string expected) => Assert.Equal(expected, StatsFormatter.Hwdec(current));
+
+    private static string Scan(Func<PlaybackStats, PlaybackStats> with, bool film = false) =>
+        StatsFormatter.Scan(with(PlaybackStats.Empty(new PlayerStatus(PlayerState.Playing))), film);
+
+    [Fact]
+    public void Scan_ReportsInterlacingAndWhatIsDoneAboutIt()
+    {
+        Assert.Equal("interlaced (TFF) · deinterlacing on GPU · 50 fps out", Scan(s => s with
+            { Interlaced = true, TopFieldFirst = true, DeinterlaceActive = true, HwdecCurrent = "d3d11va", EstimatedVfFps = 49.98 }));
+        // bwdif clears the frame flag: the running deinterlacer still marks the source as interlaced.
+        Assert.Equal("interlaced · deinterlacing (bwdif, CPU) · 50 fps out", Scan(s => s with
+            { Interlaced = false, DeinterlaceActive = true, HwdecCurrent = "no", EstimatedVfFps = 50 }));
+        Assert.StartsWith("interlaced (BFF) · deinterlacing (bwdif, CPU)", Scan(s => s with
+            { Interlaced = true, TopFieldFirst = false, DeinterlaceActive = true, HwdecCurrent = "d3d11va-copy" }));
+        Assert.Equal("interlaced (TFF) · not deinterlaced (film mode)", Scan(s => s with
+            { Interlaced = true, TopFieldFirst = true, DeinterlaceActive = false }, film: true));
+        Assert.Equal("interlaced · not deinterlaced (off)", Scan(s => s with { Interlaced = true, DeinterlaceActive = false }));
+        Assert.Equal("progressive", Scan(s => s with { Interlaced = false, DeinterlaceActive = false }));
+        Assert.Equal("n/a", Scan(s => s));
+    }
+
+    [Fact]
+    public void FrameRate_SaysFieldRate_WhenAnInterlacedStreamCountsFields()
+    {
+        string Fps(PlaybackStats s) => StatsFormatter.Rows(s, null, null, null, 0).Single(r => r.Label == "Frame rate").Value;
+        var interlaced = Full with { ContainerFps = 50, EstimatedVfFps = 25.0, Interlaced = true };
+        Assert.Equal("25.00 (stream says 50: field rate)", Fps(interlaced));
+        // The same numbers on a progressive stream keep the plain wording.
+        Assert.Equal("25.00 (stream says 50)", Fps(interlaced with { Interlaced = false }));
+    }
+
+    [Fact]
+    public void DiagnosticRows_ShowRenderCallStallsAndGcPauses()
+    {
+        var rows = StatsFormatter.Rows(Full, null, null, null, 0, stalls: new StallSample(143.2, 2, 280, 12.5, 1));
+        string Value(string label) => rows.Single(r => r.Label == label).Value;
+        Assert.Equal("143.2 ms max (5 s)", Value("Render call"));
+        Assert.Equal("2 over 50 ms · longest 280 ms (last minute)", Value("UI stalls"));
+        Assert.Equal("12.5 ms in the last minute · 1 gen 2", Value("GC pauses"));
+        Assert.Equal("n/a", StatsFormatter.Rows(Full, null, null, null, 0).Single(r => r.Label == "UI stalls").Value);
+    }
 
     [Fact]
     public void Units()
@@ -72,6 +115,52 @@ public sealed class StatsFormatterTests
         Assert.Equal(16, sample.P50Ms);
         Assert.Equal(50, sample.MaxMs);
         Assert.Equal(5 * 1000.0 / 115, sample.Fps, precision: 3);
+    }
+
+    [Fact]
+    public void RenderCadence_FromPairs_SeparatesTheStreamFromWhatTheAppAdds()
+    {
+        var sample = RenderCadence.FromPairs([33.4, 33.3, 33.4, 66.7], [33.3, 33.3, 33.4, 66.7]);
+        Assert.Equal(33.3, sample.SourceP50Ms!.Value, precision: 3);
+        Assert.Equal(66.7, sample.SourceP99Ms!.Value, precision: 3);
+        Assert.Equal(0.1, sample.AddedP99Ms!.Value, precision: 3);
+    }
+
+    [Fact]
+    public void RenderFrameStats_IgnoresARenderThatShowsNoNewFrame_AndPairsTheIntervals()
+    {
+        RenderFrameStats.Reset();
+        var ms = Stopwatch.Frequency / 1000;
+        var t = Stopwatch.GetTimestamp();
+        RenderFrameStats.Frame(released: t, now: t + ms);
+        RenderFrameStats.Frame(released: t + 33 * ms, now: t + 34 * ms);
+        RenderFrameStats.Frame(released: t + 33 * ms, now: t + 40 * ms); // a redraw of the same frame: not counted
+        RenderFrameStats.Frame(released: t + 100 * ms, now: t + 102 * ms);
+        var (frames, intervals) = RenderFrameStats.Snapshot();
+        Assert.Equal(3, frames);
+        Assert.Equal(2, intervals.Length);
+        Assert.Equal(33, intervals[0], precision: 3);
+        Assert.Equal(68, intervals[1], precision: 3);
+        RenderFrameStats.Reset();
+    }
+
+    [Theory]
+    [InlineData(33.4, 66.7, 1.0, false, "stream uneven (33.4 / 66.7 ms) · app adds ±1.0 ms")]
+    [InlineData(41.7, 41.8, 0.8, false, "stream even · app adds ±0.8 ms")]
+    [InlineData(41.7, 41.8, 0.8, true, "stream even · re-timed to 24 fps · app adds ±0.8 ms")]
+    public void FramePacing_SaysWhoCausedAnUnevenCadence(double p50, double p99, double added, bool retimed, string expected) =>
+        Assert.Equal(expected, StatsFormatter.Pacing(new RenderSample(24, p50, p99, p99, p50, p99, added), retimed));
+
+    [Fact]
+    public void FramePacing_IsNotAvailable_WithoutASourceCadence_AndIsARowOfRendering()
+    {
+        Assert.Equal("n/a", StatsFormatter.Pacing(null));
+        Assert.Equal("n/a", StatsFormatter.Pacing(new RenderSample(24, 41.7, 42, 42)));
+        var rows = StatsFormatter.Rows(PlaybackStats.Empty(new PlayerStatus(PlayerState.Playing)) with { EvenTimingActive = true }, null,
+            new RenderSample(24, 41.7, 42, 42, 41.7, 42, 0.5), null, 0);
+        var row = rows.Single(r => r.Label == "Frame pacing");
+        Assert.Equal("Rendering", row.Section);
+        Assert.Contains("re-timed to 24 fps", row.Value);
     }
 
     // ----- Part C wording ------------------------------------------------------------------------------------
@@ -136,7 +225,7 @@ public sealed class StatsFormatterTests
     [InlineData(25.0, 50.0, "50.00 (stream says 25)")]
     [InlineData(50.0, 49.98, "50 (measured 49.98)")] // within 10%: unchanged
     [InlineData(29.97, 27.5, "29.97 (measured 27.50)")] // 8% off
-    [InlineData(null, 25.0, "n/a (measured 25.00)")]
+    [InlineData(null, 25.0, "25.00 (measured; the stream states none)")] // MKV files often state no rate
     [InlineData(25.0, null, "25 (measured n/a)")]
     public void FrameRate_SaysWhichNumberIsWhich(double? container, double? measured, string expected)
     {

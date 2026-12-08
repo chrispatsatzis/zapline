@@ -42,6 +42,12 @@ public sealed partial class MainWindow : Window
         Video.RenderContextFailed += _ => Dispatcher.UIThread.Post(() => _shell?.Player.OnVideoRenderContextFailed());
 
         LayoutUpdated += (_, _) => PlaceVideo();
+        Overlay.PointerHiddenChanged += UpdatePointer;
+        VodChrome.PointerHiddenChanged += UpdatePointer;
+        // Any pointer activity anywhere in the window (menus and flyouts included) brings the pointer back.
+        AddHandler(PointerMovedEvent, OnWindowPointerActivity, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, OnWindowPointerActivity, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerWheelChangedEvent, OnWindowPointerActivity, RoutingStrategies.Tunnel, handledEventsToo: true);
         PositionChanged += (_, _) =>
         {
             TrackNormalBounds();
@@ -235,6 +241,7 @@ public sealed partial class MainWindow : Window
         {
             ApplyPageVisibility();
             VodChrome.Poke();
+            UpdatePointer();
             _lastVideoRect = default;
             PlaceVideo();
             if (!_shell.Player.IsVodView)
@@ -259,6 +266,7 @@ public sealed partial class MainWindow : Window
         TitleBar.IsVisible = !fullscreen;
         ApplyPageVisibility();
         Overlay.SetFullscreen(fullscreen);
+        UpdatePointer();
         if (fullscreen)
         {
             if (WindowState != WindowState.FullScreen)
@@ -560,6 +568,41 @@ public sealed partial class MainWindow : Window
 
         Overlay.Poke();
         e.Handled = true;
+    }
+
+    private static readonly Cursor NoCursor = new(StandardCursorType.None);
+    private bool _pointerHidden;
+
+    /// <summary>
+    /// Hides the pointer at the window, so it is hidden wherever it rests (the video host, the video and the VOD chrome's
+    /// empty middle are not under the overlay). Cursor inherits, so the element under the pointer follows the window at once.
+    /// </summary>
+    private void UpdatePointer()
+    {
+        var hidden = _shell?.Player.IsVodView == true ? VodChrome.PointerHidden : Overlay.PointerHidden;
+        if (hidden == _pointerHidden)
+        {
+            return;
+        }
+
+        _pointerHidden = hidden;
+        Cursor = hidden ? NoCursor : null;
+    }
+
+    private void OnWindowPointerActivity(object? sender, RoutedEventArgs e)
+    {
+        if (!_pointerHidden)
+        {
+            return;
+        }
+
+        Overlay.Poke();
+        if (_shell?.Player.IsVodView == true)
+        {
+            VodChrome.Poke();
+        }
+
+        UpdatePointer();
     }
 
     private void OnVideoPointerMoved(object? sender, PointerEventArgs e)

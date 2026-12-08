@@ -157,6 +157,171 @@ public sealed class PlaybackStatsIntegrationTests
         Assert.Equal(30, await MeasuredFpsAsync(player) ?? 0, precision: 0);
     }
 
+    /// <summary>24 fps on a 1/30 s grid, every 5th slot empty (pts deltas 33/33/33/67 ms): the uneven stream of the cadence24 diagnosis.</summary>
+    private const string FilmOnA30Grid = "av://lavfi:testsrc=size=320x240:rate=30,select='mod(n,5)-4'";
+
+    private static async Task<PlaybackStats> UntilAsync(PlayerService player, Func<PlaybackStats, bool> done, int seconds = 12)
+    {
+        var stats = PlaybackStats.Empty(player.Status);
+        for (var i = 0; i < seconds * 5; i++)
+        {
+            stats = await player.GetStatsAsync();
+            if (done(stats))
+            {
+                break;
+            }
+
+            await Task.Delay(200);
+        }
+
+        return stats;
+    }
+
+    [Fact]
+    public async Task EvenFilmTiming_RespacesAFilmOnA30Grid_AutomaticallyAndTheSettingTurnsItOffAndOn_FilmModeWins()
+    {
+        Assert.SkipUnless(MpvTestEnv.Available, MpvTestEnv.SkipReason);
+        using var player = new PlayerService(MpvTestEnv.Headless);
+        var playing = new TaskCompletionSource();
+        player.StatusChanged += s =>
+        {
+            if (s.State == PlayerState.Playing)
+            {
+                playing.TrySetResult();
+            }
+        };
+
+        player.Load(new PlayRequest(FilmOnA30Grid, StreamKind.Live, "uneven"));
+        await playing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Automatic: once the rates have settled the container says 30 and the frames play at 24, so the filter goes on.
+        var stats = await UntilAsync(player, s => s.EvenTimingActive == true);
+        Assert.Equal(30, stats.ContainerFps ?? 0, precision: 0);
+        Assert.True(stats.EvenTimingActive);
+        Assert.True(stats.EvenTimingActive);
+        var vf = await player.GetPropertyStringAsync("vf") ?? "";
+        Assert.Contains("setpts", vf);
+        Assert.DoesNotContain("decimate", vf);
+
+        player.SetEvenFilmTiming(false); // Settings → Off: gone from the running stream at once
+        stats = await UntilAsync(player, s => s.EvenTimingActive == false);
+        Assert.False(stats.EvenTimingActive);
+        Assert.DoesNotContain("setpts", await player.GetPropertyStringAsync("vf") ?? "");
+
+        player.SetEvenFilmTiming(true); // and back on
+        Assert.True((await UntilAsync(player, s => s.EvenTimingActive == true)).EvenTimingActive);
+
+        player.SetFilmMode(true); // film mode wins: its decimate replaces the chain, nothing is re-spaced
+        vf = await player.GetPropertyStringAsync("vf") ?? "";
+        Assert.Contains("decimate", vf);
+        Assert.DoesNotContain("setpts", vf);
+        await Task.Delay(3500); // longer than the settle delay: still not applied
+        Assert.False((await player.GetStatsAsync()).EvenTimingActive);
+        Assert.DoesNotContain("setpts", await player.GetPropertyStringAsync("vf") ?? "");
+    }
+
+    [Fact]
+    public async Task EvenFilmTiming_LeavesAnHonest24pStreamAlone()
+    {
+        Assert.SkipUnless(MpvTestEnv.Available, MpvTestEnv.SkipReason);
+        using var player = new PlayerService(MpvTestEnv.Headless);
+        var playing = new TaskCompletionSource();
+        player.StatusChanged += s =>
+        {
+            if (s.State == PlayerState.Playing)
+            {
+                playing.TrySetResult();
+            }
+        };
+
+        player.Load(new PlayRequest("av://lavfi:testsrc=size=320x240:rate=24", StreamKind.Live, "even"));
+        await playing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(3500);
+
+        Assert.False((await player.GetStatsAsync()).EvenTimingActive);
+        Assert.DoesNotContain("setpts", await player.GetPropertyStringAsync("vf") ?? "");
+    }
+
+    private static async Task<(bool? Active, double? Fps)> DeinterlaceStateAsync(PlayerService player)
+    {
+        PlaybackStats stats = PlaybackStats.Empty(player.Status);
+        for (var i = 0; i < 40; i++)
+        {
+            await Task.Delay(200);
+            stats = await player.GetStatsAsync();
+            if (stats.DeinterlaceActive == true && stats.EstimatedVfFps is > 45)
+            {
+                break;
+            }
+        }
+
+        return (stats.DeinterlaceActive, stats.EstimatedVfFps);
+    }
+
+    private static async Task<PlayerService> PlayingAsync(string source, IReadOnlyDictionary<string, string> options)
+    {
+        var player = new PlayerService(options);
+        var playing = new TaskCompletionSource();
+        player.StatusChanged += s =>
+        {
+            if (s.State == PlayerState.Playing)
+            {
+                playing.TrySetResult();
+            }
+        };
+        player.Load(new PlayRequest(source, StreamKind.Live, "deinterlace"));
+        await playing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        return player;
+    }
+
+    private static IReadOnlyDictionary<string, string> HeadlessAuto { get; } =
+        new Dictionary<string, string>(MpvTestEnv.Headless) { ["deinterlace"] = "auto" };
+
+    [Fact]
+    public async Task DeinterlaceAuto_DeinterlacesAnInterlacedSource_At50Fps()
+    {
+        Assert.SkipUnless(MpvTestEnv.Available, MpvTestEnv.SkipReason);
+        using var player = await PlayingAsync("av://lavfi:testsrc2=size=320x240:rate=25,setfield=tff", HeadlessAuto);
+
+        var (active, fps) = await DeinterlaceStateAsync(player);
+
+        Assert.True(active);
+        Assert.InRange(fps ?? 0, 45, 55); // field rate
+        Assert.True((await player.GetStatsAsync()).IsInterlaced);
+    }
+
+    [Fact]
+    public async Task DeinterlaceAuto_LeavesAProgressiveSourceAlone_At25Fps()
+    {
+        Assert.SkipUnless(MpvTestEnv.Available, MpvTestEnv.SkipReason);
+        using var player = await PlayingAsync("av://lavfi:testsrc2=size=320x240:rate=25", HeadlessAuto);
+
+        var (active, fps) = await DeinterlaceStateAsync(player);
+
+        Assert.False(active);
+        Assert.InRange(fps ?? 0, 22, 28);
+    }
+
+    [Fact]
+    public async Task FilmMode_TurnsDeinterlaceOff_AndOffRestoresTheConfiguredValue()
+    {
+        Assert.SkipUnless(MpvTestEnv.Available, MpvTestEnv.SkipReason);
+        using var player = await PlayingAsync(FilmIn30, HeadlessAuto);
+        Assert.Equal("auto", await player.GetPropertyStringAsync("deinterlace"));
+
+        player.SetFilmMode(true);
+        Assert.Equal("no", await player.GetPropertyStringAsync("deinterlace"));
+        player.SetDeinterlace(false); // the setting changes while film mode is on: still off, and off after film mode too
+        Assert.Equal("no", await player.GetPropertyStringAsync("deinterlace"));
+        player.SetDeinterlace(true);
+        Assert.Equal("no", await player.GetPropertyStringAsync("deinterlace"));
+
+        player.SetFilmMode(false);
+        Assert.Equal("auto", await player.GetPropertyStringAsync("deinterlace"));
+        player.SetDeinterlace(false);
+        Assert.Equal("no", await player.GetPropertyStringAsync("deinterlace"));
+    }
+
     [Fact]
     public async Task DisplayRefreshRate_ReachesMpv_AndShowsAsDisplayFps_AndNullClearsIt()
     {

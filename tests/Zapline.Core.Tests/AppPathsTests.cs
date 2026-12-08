@@ -45,6 +45,19 @@ public sealed class AppPathsTests
     }
 
     [Fact]
+    public void ShaderCache_IsUnderCache_ForInstalledAndPortableRoots()
+    {
+        Assert.Equal(Path.Combine("/data", "cache", "shaders"), new AppPaths("/data", IsPortable: false).ShaderCache);
+
+        using var dir = new TempDir();
+        var packageRoot = Directory.CreateDirectory(Path.Combine(dir.Path, "ZaplinePortable")).FullName;
+        var appDir = Directory.CreateDirectory(Path.Combine(packageRoot, "current")).FullName;
+        File.WriteAllText(Path.Combine(packageRoot, "portable.txt"), "");
+        var portable = AppPaths.Resolve(appDir, Path.Combine(dir.Path, "Roaming"));
+        Assert.Equal(Path.Combine(packageRoot, "data", "cache", "shaders"), portable.ShaderCache);
+    }
+
+    [Fact]
     public void EnsureCreated_CreatesFolders()
     {
         using var dir = new TempDir();
@@ -54,6 +67,7 @@ public sealed class AppPathsTests
 
         Assert.True(Directory.Exists(Path.Combine(paths.DataRoot, "profiles")));
         Assert.True(Directory.Exists(paths.ImageCache));
+        Assert.True(Directory.Exists(paths.ShaderCache));
         Assert.True(Directory.Exists(paths.Logs));
     }
 }

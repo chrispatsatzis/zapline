@@ -19,4 +19,21 @@
       </StackPanel>
     </Grid>
   </DataTemplate>
+
+  <!-- The same row for the Favorites page, whose remove-star already says "favorite": no second star (visual review V12). -->
+  <DataTemplate x:Key="FavoriteRowTemplate" x:DataType="vm:LibraryItem">
+    <Grid Height="56" ColumnDefinitions="40,12,*,Auto" Margin="8,0">
+      <Border Classes="skeleton" Width="40" Height="56" CornerRadius="6" IsVisible="{Binding !IsLoaded}" />
+      <c:PosterImage Width="36" Height="54" Url="{Binding Poster}" Title="{Binding Name}" Size="Thumb" IsVisible="{Binding IsLoaded}" />
+      <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+        <Border Classes="skeleton" Height="12" Width="180" IsVisible="{Binding !IsLoaded}" />
+        <TextBlock Text="{Binding Name}" Classes="body" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+        <TextBlock Text="{Binding Subtitle}" Classes="caption" IsVisible="{Binding Subtitle, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <ProgressBar Classes="thin" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding HasProgress}" Width="120" HorizontalAlignment="Left" />
+      </StackPanel>
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock Classes="icon" Foreground="{StaticResource TextLabelBrush}" Text="{StaticResource IconWatched}" IsVisible="{Binding IsWatched}" ToolTip.Tip="Watched" />
+      </StackPanel>
+    </Grid>
+  </DataTemplate>
 </ResourceDictionary>

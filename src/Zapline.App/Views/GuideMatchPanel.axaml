@@ -18,7 +18,7 @@
     </StackPanel>
     <TextBlock Text="{Binding Hint}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <Border Height="1" Background="{StaticResource DividerBrush}" />
-    <ScrollViewer Height="320" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="ResultsScroll" Height="320" VerticalScrollBarVisibility="Auto">
       <ItemsControl x:Name="ResultList" ItemsSource="{Binding Results}" AutomationProperties.Name="Guide channels">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="ep:GuideChannelChoice">

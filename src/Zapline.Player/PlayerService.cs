@@ -45,6 +45,14 @@ public sealed partial class PlayerService : IPlayer
     private bool _film;
     private bool _filmApplied;
     private readonly string _configuredHwdec;
+    private string _configuredDeinterlace;
+    private bool _evenAuto = true;     // Settings → Playback → Even out film frame timing
+    private bool _evenApplied;         // the re-spacing vf is on the running stream
+    private bool _evenDecided;         // this load's stream has been looked at (applied or not)
+    private MpvEndFile? _pendingEnd; // an error end held for one tick (worker only)
+    private long _fileLoadedAt;        // _time timestamp of FILE_LOADED, for the settle delay
+    private static readonly TimeSpan EvenSettle = TimeSpan.FromSeconds(2); // estimated-vf-fps needs a few dozen frames
+    private static readonly TimeSpan EvenGiveUp = TimeSpan.FromSeconds(20);
     private bool _paused;
     private bool _pausedForCache;
     private double? _position;
@@ -85,6 +93,7 @@ public sealed partial class PlayerService : IPlayer
         }
 
         _configuredHwdec = options.GetValueOrDefault("hwdec", "auto-safe");
+        _configuredDeinterlace = options.GetValueOrDefault("deinterlace", "auto");
         Mpv = new MpvClient(options);
         try
         {
@@ -190,6 +199,79 @@ public sealed partial class PlayerService : IPlayer
     });
 
     /// <summary>
+    /// Settings → Playback → Deinterlace: automatic or off, applied to the running stream at once (an mpv property; the connection
+    /// is not reopened). While film mode is on the deinterlacer stays off whatever is chosen. Queued.
+    /// </summary>
+    public void SetDeinterlace(bool auto) => Post(() =>
+    {
+        _configuredDeinterlace = auto ? "auto" : "no";
+        if (!_filmApplied && Mpv.TrySetProperty("deinterlace", _configuredDeinterlace) < 0)
+        {
+            Trace.TraceWarning("deinterlace could not be applied (rejected by mpv)");
+        }
+    });
+
+    /// <summary>
+    /// Settings → Playback → Even out film frame timing: automatic or off, applied to the running stream at once. Queued.
+    /// Film mode wins while it is on: it replaces the filter chain, and the re-spacing is not applied then.
+    /// </summary>
+    public void SetEvenFilmTiming(bool auto) => Post(() =>
+    {
+        _evenAuto = auto;
+        _evenDecided = false; // look again: on starts the check, off removes the filter
+        if (!auto)
+        {
+            RemoveEvenTiming();
+        }
+    });
+
+    /// <summary>Worker only. The tick: once the stream's rates have settled, decides whether to re-space its frames (once per load).</summary>
+    private void CheckEvenTiming()
+    {
+        if (_evenDecided || !_evenAuto || _film || _filmApplied || Stale || !_fileLoaded)
+        {
+            return;
+        }
+
+        var sinceLoad = _time.GetElapsedTime(_fileLoadedAt);
+        if (sinceLoad < EvenSettle)
+        {
+            return;
+        }
+
+        // estimated-vf-fps is a running mean and keeps moving for a while: look every tick, and give up on a stream that has
+        // not matched by EvenGiveUp (a stream stays decided once the filter is on).
+        var container = Mpv.GetDouble("container-fps");
+        var estimated = Mpv.GetDouble("estimated-vf-fps");
+        if (container is not null && estimated is not null && EvenTiming.Applies(container, estimated))
+        {
+            _evenDecided = true;
+            if (Mpv.TrySetProperty("vf", EvenTiming.Filter(estimated.Value)) < 0)
+            {
+                Trace.TraceWarning("even film timing could not be applied (vf rejected by mpv)");
+                return;
+            }
+
+            _evenApplied = true;
+        }
+        else if (sinceLoad >= EvenGiveUp)
+        {
+            _evenDecided = true;
+        }
+    }
+
+    /// <summary>Worker only. Takes the re-spacing filter off the chain (film mode's own filter is not ours to touch).</summary>
+    private void RemoveEvenTiming()
+    {
+        if (_evenApplied && !_filmApplied)
+        {
+            Mpv.TrySetProperty("vf", "");
+        }
+
+        _evenApplied = false;
+    }
+
+    /// <summary>
     /// Worker only. Puts mpv's decoder and filter chain in line with <see cref="_film"/>, only when they differ from what
     /// is applied (re-setting an unchanged <c>vf</c> or <c>hwdec</c> would rebuild the chain for nothing). The decoder is
     /// switched first so the filter never sees hardware frames; a failure leaves it unapplied for the next load to retry.
@@ -203,7 +285,9 @@ public sealed partial class PlayerService : IPlayer
 
         var hwdec = _film ? FilmMode.Hwdec(_configuredHwdec) : _configuredHwdec;
         var vf = _film ? FilmMode.Filter : "";
-        var failed = Mpv.TrySetProperty("hwdec", hwdec) < 0;
+        // mpv's auto deinterlacer sits in the output chain before the user vf: left on, it would feed 50 fields/s into decimate.
+        var failed = Mpv.TrySetProperty("deinterlace", _film ? "no" : _configuredDeinterlace) < 0;
+        failed |= Mpv.TrySetProperty("hwdec", hwdec) < 0;
         failed |= Mpv.TrySetProperty("vf", vf) < 0;
         if (failed)
         {
@@ -212,6 +296,13 @@ public sealed partial class PlayerService : IPlayer
         }
 
         _filmApplied = _film;
+        if (!_film)
+        {
+            _fileLoadedAt = _time.GetTimestamp(); // the estimate still reads the film chain's rate: give it a fresh settle
+        }
+
+        _evenApplied = false; // film mode's vf replaced ours, or "" cleared it
+        _evenDecided = false; // leaving film mode: look at the stream again
     }
 
     public void Seek(double seconds, SeekMode mode) => Post(() =>
@@ -319,6 +410,7 @@ public sealed partial class PlayerService : IPlayer
         double? D(string name) => Mpv.GetDouble(name);
         int? I(string name) => D(name) is { } d ? (int)d : null;
         long? L(string name) => D(name) is { } d ? (long)d : null;
+        bool? Flag(string name) => S(name) is { } v ? v == "yes" : null;
 
         // demuxer-cache-state is a node map: try the sub-property; if it is unavailable, remember that and parse the
         // JSON node form (with a generated regex) instead of retrying the sub-key on every poll.
@@ -369,7 +461,11 @@ public sealed partial class PlayerService : IPlayer
             S("paused-for-cache") is { } pfc ? pfc == "yes" : null,
             L("mistimed-frame-count"),
             D("vsync-jitter"),
-            D("vsync-ratio"));
+            D("vsync-ratio"),
+            Flag("video-frame-info/interlaced"),
+            Flag("video-frame-info/tff"),
+            Flag("deinterlace-active"),
+            _evenApplied);
     }
 
     public void Dispose()
@@ -458,6 +554,8 @@ public sealed partial class PlayerService : IPlayer
         Mpv.TrySetProperty("pause", "no");
         Mpv.TrySetProperty("video-aspect-override", AspectModes.MpvValue(_aspect)); // re-applied on every load
         ApplyFilm(); // hwdec + vf are in place before loadfile
+        RemoveEvenTiming(); // a new stream gets its own look
+        _evenDecided = false;
         _paused = false;
         _position = null;
         _duration = null;
@@ -517,6 +615,7 @@ public sealed partial class PlayerService : IPlayer
         {
             _watchdog.OnFileLoaded();
             _fileLoaded = true;
+            _fileLoadedAt = _time.GetTimestamp();
             PublishTracks();
         }
     }
@@ -563,7 +662,30 @@ public sealed partial class PlayerService : IPlayer
             return;
         }
 
+        if (end.Reason == MpvEndFileReason.Error && !_watchdog.HasNetworkError && _pendingEnd is null)
+        {
+            // mpv delivers END_FILE before the log lines queued with it (the "HTTP error 403" line): hold the end for one worker
+            // tick so the status is known when it is classified.
+            _pendingEnd = end;
+            return;
+        }
+
         Apply(_watchdog.OnEndFile(end, Now));
+    }
+
+    /// <summary>Worker only. Classifies an error end that was held for one tick (dropped when a newer load replaced it).</summary>
+    private void FlushPendingEnd()
+    {
+        if (_pendingEnd is not { } end)
+        {
+            return;
+        }
+
+        _pendingEnd = null;
+        if (end.PlaylistEntryId == _expectedEntryId)
+        {
+            Apply(_watchdog.OnEndFile(end, Now));
+        }
     }
 
     private void OnPropertyChanged(string name, object? value)
@@ -633,8 +755,14 @@ public sealed partial class PlayerService : IPlayer
 
     private void OnTick()
     {
+        if (_pendingEnd is not null)
+        {
+            Post(FlushPendingEnd); // behind anything already queued, such as the log line that arrived with the end
+        }
+
         Apply(_watchdog.Tick(Now));
         PublishPosition();
+        CheckEvenTiming();
     }
 
     private void PublishPosition()
