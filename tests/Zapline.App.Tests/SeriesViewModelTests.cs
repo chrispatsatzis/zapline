@@ -102,7 +102,9 @@ public sealed class SeriesViewModelTests
         await TestCatalog.Until(() => lib.Shell.Player.Position == 1200);
 
         await lib.Shell.CloseVodAsync();
-        await TestCatalog.Until(() => page.Detail!.Episodes[0].Progress == 0.5);
+        // Closing also refreshes the list, which reselects the row and builds a new Detail: its episodes are empty until
+        // they load, so the condition must not index into them.
+        await TestCatalog.Until(() => page.Detail?.Episodes.FirstOrDefault()?.Progress == 0.5);
     }
 
     // Review M4: specials (season 0) never decide "after the last watched", on the page or for Next episode.

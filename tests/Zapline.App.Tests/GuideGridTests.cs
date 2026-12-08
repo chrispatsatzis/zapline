@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Zapline.App.Controls;
@@ -90,8 +91,15 @@ public sealed class GuideGridTests
             return window.GetVisualDescendants().OfType<GuideRowStrip>().Any(s => s.Bounds.Width > 0);
         });
 
+        // Measure a keyboard-focused row (the Guide focuses one on open): its focus border once moved its strip 1 px off
+        // the ruler. Focus it here rather than wait for the Guide's posted focus, which may land on the list instead.
+        var row = window.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.GetVisualDescendants().OfType<GuideRowStrip>().Any(s => s.Bounds.Width > 0));
+        row.Focus(NavigationMethod.Directional);
+        window.UpdateLayout();
+        Assert.Contains(":focus-visible", row.Classes);
+
         var ruler = window.GetVisualDescendants().OfType<GuideTimeRuler>().First();
-        var strip = window.GetVisualDescendants().OfType<GuideRowStrip>().First(s => s.Bounds.Width > 0);
+        var strip = row.GetVisualDescendants().OfType<GuideRowStrip>().First();
         var rulerLeft = ruler.TranslatePoint(new Point(0, 0), window)!.Value.X;
         var stripLeft = strip.TranslatePoint(new Point(0, 0), window)!.Value.X;
 
