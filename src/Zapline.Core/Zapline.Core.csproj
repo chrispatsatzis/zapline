@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Zapline.Core</RootNamespace>
-    <!-- LibraryImport (the macOS keychain calls in Profiles/MacKeychain.cs) generates unsafe marshalling code. -->
+    <!-- LibraryImport (the macOS keychain calls in Platforms/MacOS/MacKeychain.cs) generates unsafe marshalling code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
