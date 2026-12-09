@@ -1,3 +1,4 @@
+using Zapline.App.Services;
 using Zapline.App.ViewModels;
 using Zapline.Core.Library;
 using Zapline.Core.Models;
@@ -29,7 +30,8 @@ internal sealed class TestLibrary : IDisposable
     public ProfileDatabase Db => Shell.Library!.Database;
 
     public static async Task<TestLibrary> CreateAsync(int movies = 500, int series = 50, int episodesPerSeason = 6, int seasons = 2,
-        int channels = 200, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? http = null, FakeDetails? details = null)
+        int channels = 200, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? http = null, FakeDetails? details = null,
+        Func<IAppUpdater>? updater = null)
     {
         var clock = new TestClock();
         // One fake client for both the sync service and the shell (review C14): nothing reaches the network.
@@ -86,7 +88,8 @@ internal sealed class TestLibrary : IDisposable
 
         var player = new FakePlayer();
         var shell = new ShellViewModel(cat.Store, cat.Sync, new PlayerViewModel(player, null, time: clock), client, clock,
-            new LiveTimings(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5)));
+            new LiveTimings(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5)),
+            updates: updater is null ? null : new UpdatesViewModel(updater, cat.Store, clock, TimeSpan.Zero));
 
         // M3U-file test profile: episode URLs come from the seam, not from Xtream credentials (review C4).
         shell.EpisodeTarget = (_, _, e) => new Zapline.Core.Sources.StreamTarget("http://vod.test/series/" + e.Key + ".mp4", null, null);

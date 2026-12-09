@@ -1,3 +1,8 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Zapline.App.Views;
 using Avalonia.Headless.XUnit;
 using Zapline.App.ViewModels;
 using Zapline.Core.Models;
@@ -108,5 +113,53 @@ public sealed class SettingsSectionsTests
             Assert.DoesNotContain(SettingsViewModelTests.Password, text, StringComparison.Ordinal);
             Assert.DoesNotContain(SettingsViewModelTests.Username, text, StringComparison.Ordinal);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task About_InADevBuild_SaysUpdatesComeWithInstalledBuilds()
+    {
+        using var lib = await TestLibrary.CreateAsync();
+        var window = new MainWindow { DataContext = lib.Shell, Width = 1360, Height = 820 };
+        window.Show();
+        await lib.Shell.ShowSettingsCommand.ExecuteAsync(null);
+        await TestCatalog.Until(() => lib.Shell.Updates.StatusText is not null);
+        Dispatcher.UIThread.RunJobs();
+
+        var version = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "AboutVersion");
+        Assert.StartsWith("Zapline ", version.Text, StringComparison.Ordinal);
+        Assert.False(window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CheckUpdatesButton").IsEffectivelyEnabled);
+        Assert.Equal(UpdatesViewModel.UnsupportedText,
+            window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "UpdatesStatus").Text);
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains(UpdatesViewModel.PrivacyText, texts);
+        var toggle = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "CheckOnStartToggle");
+        Assert.True(toggle.IsChecked);
+        Assert.Equal("Check for updates when Zapline starts", AutomationProperties.GetName(toggle));
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => ToolTip.GetTip(c) is "Updates arrive with the installer");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task About_WithAnUpdate_OffersDownload_ThenRestart_AndTheToggleSaves()
+    {
+        var updater = new FakeUpdater { Next = FakeUpdater.Update };
+        using var lib = await TestLibrary.CreateAsync(updater: () => updater);
+        var window = new MainWindow { DataContext = lib.Shell, Width = 1360, Height = 820 };
+        window.Show();
+        await lib.Shell.ShowSettingsCommand.ExecuteAsync(null);
+        await TestCatalog.Until(() => lib.Shell.Updates.State == UpdateState.Available);
+        Dispatcher.UIThread.RunJobs();
+        Button Named(string name) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
+
+        Assert.True(Named("AboutDownloadButton").IsEffectivelyVisible);
+        Assert.False(Named("AboutRestartButton").IsEffectivelyVisible);
+        await lib.Shell.Updates.DownloadCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(Named("AboutDownloadButton").IsEffectivelyVisible);
+        Assert.True(Named("AboutRestartButton").IsEffectivelyVisible);
+
+        window.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "CheckOnStartToggle").IsChecked = false;
+        await TestCatalog.Until(() => !lib.Cat.Store.Updates.CheckOnStart);
+        window.Close();
     }
 }

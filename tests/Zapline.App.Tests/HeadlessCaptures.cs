@@ -44,6 +44,14 @@ public sealed class HeadlessCaptures
         window.CaptureRenderedFrame()?.Save(Path.Combine(folder, name + ".png"), new PngBitmapEncoderOptions());
     }
 
+    private static void ScrollToAbout(MainWindow window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var index = window.GetVisualDescendants().OfType<ListBox>().Single(list => list.Name == "SectionIndex");
+        index.SelectedItem = index.Items.OfType<ListBoxItem>().Single(item => item.Content is "About");
+    }
+
     [AvaloniaFact]
     public async Task TracksFlyout_ThreeAudio_FourSubtitles()
     {
@@ -100,5 +108,77 @@ public sealed class HeadlessCaptures
         await TestCatalog.SettleAsync();
         Save(window, folder!, "v11-error-overlay");
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task UpdateNotice_EveryState_WideAndNarrow()
+    {
+        var folder = Folder();
+        Assert.SkipWhen(folder is null, "set ZAPLINE_CAPTURES to write the review PNGs");
+        foreach (var (width, height) in new[] { (1360, 820), (980, 600) })
+        {
+            var gate = new TaskCompletionSource();
+            var updater = new FakeUpdater { Next = new Zapline.App.Services.AppUpdate("0.2.0-preview.2", null), DownloadGate = gate };
+            using var lib = await TestLibrary.CreateAsync(updater: () => updater);
+            var window = new MainWindow { DataContext = lib.Shell, Width = width, Height = height };
+            window.Show();
+            await TestCatalog.Until(() => lib.Shell.Updates.State == Zapline.App.ViewModels.UpdateState.Available);
+            Save(window, folder!, $"m5-notice-available-{width}");
+
+            var download = lib.Shell.Updates.DownloadCommand.ExecuteAsync(null);
+            await TestCatalog.Until(() => lib.Shell.Updates.ProgressPercent == 40);
+            Save(window, folder!, $"m5-notice-downloading-{width}");
+            gate.SetResult();
+            await download;
+            Save(window, folder!, $"m5-notice-ready-{width}");
+            window.Close();
+        }
+
+        var failing = new FakeUpdater { Next = new Zapline.App.Services.AppUpdate("0.2.0-preview.2", null), DownloadError = new HttpRequestException("reset") };
+        using (var lib = await TestLibrary.CreateAsync(updater: () => failing))
+        {
+            var window = new MainWindow { DataContext = lib.Shell, Width = 1360, Height = 820 };
+            window.Show();
+            await TestCatalog.Until(() => lib.Shell.Updates.State == Zapline.App.ViewModels.UpdateState.Available);
+            await lib.Shell.Updates.DownloadCommand.ExecuteAsync(null);
+            Save(window, folder!, "m5-notice-download-failed");
+            await lib.Shell.ShowSettingsCommand.ExecuteAsync(null);
+            ScrollToAbout(window);
+            Save(window, folder!, "m5-about-download-failed");
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task About_DevBuild_And_EngineWindowStates()
+    {
+        var folder = Folder();
+        Assert.SkipWhen(folder is null, "set ZAPLINE_CAPTURES to write the review PNGs");
+        var (window, lib) = await Open(folder!);
+        using var _ = lib;
+        await lib.Shell.ShowSettingsCommand.ExecuteAsync(null);
+        await TestCatalog.Until(() => lib.Shell.Updates.StatusText is not null);
+        ScrollToAbout(window);
+        Save(window, folder!, "m5-about-dev-build");
+        window.Close();
+
+        // The engine window's in-between state at a fixed point (the real captures come from Step 3).
+        var gate = new TaskCompletionSource();
+        var vm = EngineSetupViewModelTests.Create(async (progress, ct) =>
+        {
+            progress.Report(new Zapline.Core.Engine.EngineProgress(EngineSetupViewModelTests.Libmpv, Zapline.Core.Engine.EngineStage.Downloading,
+                14_200_000, 35_100_000));
+            await gate.Task.WaitAsync(ct);
+        });
+        var setup = new EngineSetupWindow { DataContext = vm };
+        setup.Show();
+        var run = vm.DownloadCommand.ExecuteAsync(null);
+        await TestCatalog.Until(() => vm.ProgressValue > 0);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        setup.CaptureRenderedFrame()?.Save(Path.Combine(folder!, "m5-engine-downloading-headless.png"), new PngBitmapEncoderOptions());
+        gate.SetResult();
+        await run;
+        setup.Close();
     }
 }

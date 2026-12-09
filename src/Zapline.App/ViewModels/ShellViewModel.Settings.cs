@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.Input;
 using Zapline.App.Services;
@@ -15,7 +14,7 @@ public sealed partial class ShellViewModel
     private async Task ShowSettingsAsync()
     {
         LeaveLiveForLibrary(); // D13
-        var page = _settings ??= new SettingsViewModel(this, _store, _sync, _http, _time, _store.Paths, OpenFolder);
+        var page = _settings ??= new SettingsViewModel(this, _store, _sync, _http, _time, _store.Paths, Launcher.OpenFolder);
         CurrentPage = page;
         if (_store.Active is { } active)
         {
@@ -23,21 +22,6 @@ public sealed partial class ShellViewModel
         }
 
         await page.RefreshAsync();
-    }
-
-    private static void OpenFolder(string path)
-    {
-        try
-        {
-            var start = OperatingSystem.IsMacOS()
-                ? new ProcessStartInfo("/usr/bin/open") { ArgumentList = { path } } // Finder
-                : new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true };
-            Process.Start(start);
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            ErrorLog.Write("Opening a folder", ex);
-        }
     }
 
     /// <summary>

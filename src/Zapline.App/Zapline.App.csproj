@@ -31,5 +31,13 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Zapline.App.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Spec §9 (M5 deviation 2): the pinned engine downloads, built into Zapline.exe. -->
+    <EmbeddedResource Include="..\..\lib\libmpv.lock.json" LogicalName="Zapline.libmpv.lock.json" Link="libmpv.lock.json" />
+  </ItemGroup>
+  <!-- TestHooks.cs: only with -p:ZaplineTestHooks=true (scripts/package-windows.ps1 -TestHooks, x.y.z-local.N versions). -->
+  <PropertyGroup Condition="'$(ZaplineTestHooks)' == 'true'">
+    <DefineConstants>$(DefineConstants);ZAPLINE_TEST_HOOKS</DefineConstants>
+  </PropertyGroup>
   <Import Project="build\EglForwarder.targets" />
 </Project>

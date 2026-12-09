@@ -74,6 +74,14 @@ public sealed partial class SettingsViewModel
     public string Version => typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         .Split('+')[0] ?? "dev";
 
+    /// <summary>M5: the shell's update state (Settings → About).</summary>
+    public UpdatesViewModel Updates => _shell.Updates;
+
+    public string VersionText => "Zapline " + Version;
+
+    /// <summary>Decision 4's privacy line (a const can't be an x:Static target in compiled XAML: no field to load).</summary>
+    public string UpdatesPrivacyText => UpdatesViewModel.PrivacyText;
+
     public string License => "Free software under GPL-3.0-or-later";
 
     public string DataFolder => _paths.DataRoot;

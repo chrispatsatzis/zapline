@@ -8,6 +8,7 @@
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Velopack" Version="1.2.161" />
+    <PackageVersion Include="SharpCompress" Version="0.50.12" />
     <!-- xunit.v3 is pinned to 3.x because Avalonia.Headless.XUnit 12.2.1 (used from M2) depends on xunit.v3 3.2.2 -->
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />

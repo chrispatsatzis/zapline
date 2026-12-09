@@ -1,3 +1,8 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Zapline.App.Views;
 using Avalonia.Headless.XUnit;
 using Zapline.App.ViewModels;
 using Zapline.Player;
@@ -72,16 +77,48 @@ public sealed class PlayerViewModelTests
     }
 
     [AvaloniaFact]
-    public async Task VideoFailure_ShowsMessage_NoRetry()
+    public async Task VideoFailure_ShowsTheCard_WithOpenLogs_AndClearsWhenVideoWorks()
     {
         var player = new FakePlayer();
-        var vm = new PlayerViewModel(player, null);
+        var opened = 0;
+        var vm = new PlayerViewModel(player, null) { OpenLogsFolder = () => opened++ };
         await player.RaiseAsync(new PlayerStatus(PlayerState.Playing));
         await TestCatalog.Until(() => !vm.IsPictureHidden);
+
         vm.OnVideoRenderContextFailed();
-        Assert.Equal(PlayerViewModel.VideoUnavailableMessage, vm.OverlayText);
+        Assert.Equal("Video couldn't start", vm.OverlayText);
+        Assert.Equal(PlayerViewModel.VideoUnavailableDetail, vm.OverlayDetail);
+        Assert.Contains("Sound keeps playing", vm.OverlayDetail, StringComparison.Ordinal);
         Assert.True(vm.IsPictureHidden);
         Assert.False(vm.ShowRetry);
+        Assert.True(vm.ShowOpenLogs);
+        vm.OpenLogsCommand.Execute(null);
+        Assert.Equal(1, opened);
+
+        vm.OnVideoRenderContextReady(recreated: false);
+        Assert.Null(vm.OverlayText);
+        Assert.Null(vm.OverlayDetail);
+        Assert.False(vm.ShowOpenLogs);
+        Assert.False(vm.IsPictureHidden);
+    }
+
+    [AvaloniaFact]
+    public async Task VideoFailureCard_InTheWindow_HasTheDetailAndOpenLogs()
+    {
+        using var lib = await TestLibrary.CreateAsync();
+        var window = new MainWindow { DataContext = lib.Shell, Width = 1360, Height = 820 };
+        window.Show();
+        lib.Shell.Player.OnVideoRenderContextFailed();
+        Dispatcher.UIThread.RunJobs();
+
+        var detail = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "OverlayDetail");
+        var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "OpenLogsButton");
+        Assert.Equal(PlayerViewModel.VideoUnavailableDetail, detail.Text);
+        Assert.True(detail.IsVisible);
+        Assert.True(button.IsVisible);
+        Assert.Equal("Open logs folder", AutomationProperties.GetName(button));
+        Assert.False(window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RetryButton").IsVisible);
+        window.Close();
     }
 
     [AvaloniaFact]
