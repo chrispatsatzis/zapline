@@ -28,7 +28,12 @@ public sealed record NowPlaying(string Key, int Number, string Name, string? Log
 /// </summary>
 public sealed partial class PlayerViewModel : ObservableObject
 {
-    public const string VideoUnavailableMessage = "Video output couldn't start";
+    /// <summary>D10: the render context couldn't be created (ANGLE / Direct3D 11). Audio keeps playing.</summary>
+    public const string VideoUnavailableMessage = "Video couldn't start";
+
+    public const string VideoUnavailableDetail =
+        "Zapline couldn't start Direct3D 11 for the picture. An old graphics driver, Remote Desktop or a virtual machine can cause this. "
+        + "Sound keeps playing.";
 
     /// <summary>One volume step (keys, wheel).</summary>
     public const int VolumeStep = 5;
@@ -362,6 +367,19 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial string? OverlayText { get; set; }
 
+    /// <summary>A second, smaller line on the overlay card (only the video-failure card has one).</summary>
+    [ObservableProperty]
+    public partial string? OverlayDetail { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowOpenLogs { get; set; }
+
+    /// <summary>Opens the logs folder (App: <c>Launcher.OpenFolder(paths.Logs)</c>); null in tests that don't care.</summary>
+    public Action? OpenLogsFolder { get; set; }
+
+    [RelayCommand]
+    private void OpenLogs() => OpenLogsFolder?.Invoke();
+
     [ObservableProperty]
     public partial bool ShowRetry { get; set; }
 
@@ -474,6 +492,8 @@ public sealed partial class PlayerViewModel : ObservableObject
         };
         IsPictureHidden = _videoFailed || _message is not null
             || status.State is not (PlayerState.Playing or PlayerState.Paused or PlayerState.Buffering or PlayerState.Ended);
+        OverlayDetail = _videoFailed ? VideoUnavailableDetail : null;
+        ShowOpenLogs = _videoFailed;
         if (_videoFailed)
         {
             ShowRetry = false;

@@ -17,6 +17,13 @@ internal static class Program
             VelopackApp.Build().Run();
         }
 
+#if ZAPLINE_TEST_HOOKS
+        if (args is ["--check-engine", var report])
+        {
+            return EngineCheck.Run(report);
+        }
+#endif
+
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // legacy code pages (guides declared ISO-8859-2, windows-1250 ...)
         App.Spike = SpikeOptions.Parse(args);
 
@@ -35,13 +42,20 @@ internal static class Program
 
         try
         {
-            if (OperatingSystem.IsWindows() && !PlaybackEngineSetup.EnsureInstalled(AppContext.BaseDirectory))
+            App.BeginPlayerCreation(); // prepares the playback engine (spec §9), then overlaps libmpv's load with Avalonia's start-up
+#if ZAPLINE_TEST_HOOKS
+            if (TestHooks.FailAngle)
             {
-                return 0;
+                throw new InvalidOperationException(
+                    "Win32PlatformOptions.RenderingMode has a value of \"AngleEgl\", but no options were applied. (ZAPLINE_TEST_FAIL_ANGLE)");
             }
-
-            App.BeginPlayerCreation(); // overlaps libmpv's load and mpv_initialize with Avalonia's start-up
+#endif
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex) when (OperatingSystem.IsWindows() && StartupErrors.IsVideoStartFailure(ex))
+        {
+            StartupErrors.Report(ex, AppPaths.ForCurrentProcess()); // decision 7: a clear message, no second rendering path
+            return 3;
         }
         finally
         {

@@ -365,4 +365,60 @@ public sealed class ProfileStoreTests
             Assert.DoesNotContain(secret, text);
         }
     }
+
+    [Fact]
+    public void Updates_DefaultOn_AndAnOldFileReadsAsOn()
+    {
+        using var dir = new TempDir();
+        var paths = new AppPaths(dir.Path, false);
+        paths.EnsureCreated();
+        Assert.True(UpdateSettings.Default.CheckOnStart);
+        Assert.True(ProfileStore.Load(paths, new FakeProtector()).Updates.CheckOnStart); // no file
+
+        File.WriteAllText(paths.SettingsFile, "{ \"version\": 1, \"profiles\": [], \"playback\": { \"deinterlace\": false } }");
+        var store = ProfileStore.Load(paths, new FakeProtector());
+        Assert.True(store.Updates.CheckOnStart); // a pre-M5 file
+        Assert.False(store.Playback.Deinterlace);
+    }
+
+    [Fact]
+    public void Updates_RoundTrip_AsCamelCaseJson_AndLeaveTheRestAlone()
+    {
+        using var dir = new TempDir();
+        var paths = new AppPaths(dir.Path, false);
+        paths.EnsureCreated();
+        var store = ProfileStore.Load(paths, new FakeProtector());
+        store.Add(Xtream(), new ProfileSecrets(null, "alice", "s3cret"));
+        store.SetPlayback(new PlaybackSettings(BufferMegabytes: 128));
+        var changes = 0;
+        store.Changed += () => changes++;
+
+        store.SetUpdates(new UpdateSettings(CheckOnStart: false));
+
+        Assert.Equal(1, changes);
+        var raw = File.ReadAllText(paths.SettingsFile);
+        Assert.Contains("\"updates\"", raw, StringComparison.Ordinal);
+        Assert.Contains("\"checkOnStart\": false", raw, StringComparison.Ordinal);
+        Assert.Contains($"\"version\": {SettingsFile.CurrentVersion}", raw, StringComparison.Ordinal);
+        var reloaded = ProfileStore.Load(paths, new FakeProtector());
+        Assert.False(reloaded.Updates.CheckOnStart);
+        Assert.Equal(128, reloaded.Playback.BufferMegabytes);
+        Assert.Equal("p1", Assert.Single(reloaded.Profiles).Id);
+
+        reloaded.SetUpdates(UpdateSettings.Default);
+        Assert.True(ProfileStore.Load(paths, new FakeProtector()).Updates.CheckOnStart);
+    }
+
+    [Fact]
+    public void Updates_InANewerFile_AreReadOnly()
+    {
+        using var dir = new TempDir();
+        var paths = new AppPaths(dir.Path, false);
+        paths.EnsureCreated();
+        File.WriteAllText(paths.SettingsFile, $"{{ \"version\": {SettingsFile.CurrentVersion + 1}, \"profiles\": [] }}");
+        var store = ProfileStore.Load(paths, new FakeProtector());
+
+        Assert.True(store.Updates.CheckOnStart);
+        Assert.Throws<SettingsReadOnlyException>(() => store.SetUpdates(new UpdateSettings(false)));
+    }
 }

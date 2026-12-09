@@ -62,6 +62,12 @@ public sealed class MpvVideoView : OpenGlControlBase
 
             try
             {
+#if ZAPLINE_TEST_HOOKS
+                if (TestHooks.FailRenderContext)
+                {
+                    throw new InvalidOperationException("Simulated render-context failure (ZAPLINE_TEST_FAIL_RENDER_CONTEXT)");
+                }
+#endif
                 _render = new MpvRenderContext(
                     client,
                     gl.GetProcAddress,

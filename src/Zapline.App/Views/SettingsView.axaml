@@ -264,7 +264,7 @@
         <Border x:Name="AboutCard" Classes="card">
           <StackPanel Spacing="14">
             <TextBlock Text="About" Classes="title" />
-            <TextBlock Classes="body"><Run Text="Zapline " /><Run Text="{Binding Version}" /></TextBlock>
+            <TextBlock x:Name="AboutVersion" Text="{Binding VersionText}" Classes="body" />
             <TextBlock Text="{Binding License}" Classes="secondary" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <StackPanel Spacing="2">
@@ -282,8 +282,30 @@
               <Button Grid.Column="1" Classes="ghost" Content="Open" Command="{Binding OpenLogsFolderCommand}" VerticalAlignment="Bottom"
                       AutomationProperties.Name="Open logs folder" />
             </Grid>
-            <Button Classes="ghost" Content="Check for updates" IsEnabled="False" HorizontalAlignment="Left"
-                    ToolTip.Tip="Updates arrive with the installer" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Check for updates" />
+            <!-- Updates (spec §9, user decision 4: ask before downloading). -->
+            <StackPanel Spacing="10">
+              <TextBlock Text="Updates" Classes="label" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="CheckUpdatesButton" Classes="ghost" Content="Check for updates" Command="{Binding Updates.CheckCommand}"
+                        AutomationProperties.Name="Check for updates" />
+                <Button x:Name="AboutDownloadButton" Classes="accent" Content="{Binding Updates.DownloadLabel}" Command="{Binding Updates.DownloadCommand}"
+                        IsVisible="{Binding Updates.IsAvailable}" AutomationProperties.Name="Download the update" />
+                <Button x:Name="AboutCancelButton" Classes="ghost" Content="Cancel" Command="{Binding Updates.CancelDownloadCommand}"
+                        IsVisible="{Binding Updates.IsDownloading}" AutomationProperties.Name="Cancel the update download" />
+                <Button x:Name="AboutRestartButton" Classes="accent" Content="Restart to update" Command="{Binding Updates.RestartCommand}"
+                        IsVisible="{Binding Updates.IsReady}" AutomationProperties.Name="Restart to update" />
+                <Button x:Name="AboutWhatsNewButton" Classes="ghost" Content="What's new" Command="{Binding Updates.OpenReleaseNotesCommand}"
+                        IsVisible="{Binding Updates.AvailableVersion, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        AutomationProperties.Name="What's new in this version" />
+              </StackPanel>
+              <TextBlock x:Name="UpdatesStatus" Text="{Binding Updates.StatusText}" Classes="secondary" TextWrapping="Wrap" FontFeatures="+tnum"
+                         IsVisible="{Binding Updates.StatusText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <ProgressBar x:Name="AboutUpdateProgress" Minimum="0" Maximum="100" Value="{Binding Updates.ProgressPercent}" IsIndeterminate="False"
+                           Height="4" MinHeight="4" MaxWidth="320" HorizontalAlignment="Left" IsVisible="{Binding Updates.IsDownloading}" />
+              <ToggleSwitch x:Name="CheckOnStartToggle" Content="Check for updates when Zapline starts" IsChecked="{Binding Updates.CheckOnStart}"
+                            AutomationProperties.Name="Check for updates when Zapline starts" />
+              <TextBlock Text="{Binding UpdatesPrivacyText}" Classes="caption" TextWrapping="Wrap" />
+            </StackPanel>
           </StackPanel>
         </Border>
 

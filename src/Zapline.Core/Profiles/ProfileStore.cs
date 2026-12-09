@@ -144,6 +144,20 @@ public sealed class ProfileStore : IAudioSettings
 
     public void SetPlayback(PlaybackSettings settings) => Commit(() => _file.Playback = StoredPlayback.From(settings));
 
+    /// <summary>Settings → About (M5, D8).</summary>
+    public UpdateSettings Updates
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _file.Updates?.ToSettings() ?? UpdateSettings.Default;
+            }
+        }
+    }
+
+    public void SetUpdates(UpdateSettings settings) => Commit(() => _file.Updates = StoredUpdates.From(settings));
+
     /// <summary>
     /// The playback settings straight from settings.json, before the store (and the UI) exist: <c>App.BeginPlayerCreation</c>
     /// needs them to create the player. Defaults for a missing, unreadable or newer file; never throws.

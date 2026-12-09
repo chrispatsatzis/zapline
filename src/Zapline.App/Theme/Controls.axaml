@@ -95,6 +95,17 @@
   <Style Selector="Button.accent"><Setter Property="CornerRadius" Value="6" /><Setter Property="Padding" Value="16,8" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <Style Selector="Button.large"><Setter Property="MinHeight" Value="40" /><Setter Property="FontSize" Value="14" /></Style>
 
+  <!-- M5 update notice (title bar): compact text buttons in the accent colour; static (no animation, no indeterminate bar). -->
+  <Style Selector="Button.notice">
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,3" /><Setter Property="MinHeight" Value="24" /><Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" /><Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.notice:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource HoverBrush}" /><Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+  </Style>
+
   <!-- Toggle star (favorites). Unchecked rows show it only on hover/selection (set in the row template). -->
   <Style Selector="ToggleButton.star">
     <Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /><Setter Property="Padding" Value="0" />

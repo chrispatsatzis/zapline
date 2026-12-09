@@ -7,6 +7,7 @@ internal static unsafe partial class MpvNative
     private const string Lib = "libmpv-2";
 
     [LibraryImport(Lib)] public static partial MpvHandle mpv_create();
+    [LibraryImport(Lib)] public static partial ulong mpv_client_api_version();
     [LibraryImport(Lib)] public static partial int mpv_initialize(MpvHandle ctx);
     [LibraryImport(Lib)] public static partial void mpv_terminate_destroy(IntPtr ctx);
     [LibraryImport(Lib)] public static partial void mpv_wakeup(MpvHandle ctx);

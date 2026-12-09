@@ -29,84 +29,149 @@ public sealed partial class App : Application
             var paths = AppPaths.ForCurrentProcess();
             paths.EnsureCreated();
             InstallCrashBackstops(paths);
-            var store = ProfileStore.Load(paths, new DpapiSecretProtector());
-            var http = CreateHttpClient();
-            var logos = LogoCache.Shared = new LogoCache(http, paths.ImageCache);
-            ImageCaches.Create(http, paths);
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(TrimDiskDelay).ConfigureAwait(false); // housekeeping, not startup work
-                logos.TrimDisk();
-                foreach (var cache in ImageCaches.All)
-                {
-                    cache.TrimDisk();
-                }
-            });
-            // The catalog sync gets its own connection pool: its parallel category requests (and the long-lived bulk list)
-            // must not occupy the connections the logo cache needs, or the channel logos stop loading during a sync.
-            var catalogHttp = CreateCatalogHttpClient();
-            var sync = new SyncService(store, paths, catalogHttp, TimeProvider.System);
-
-            var player = JoinPlayerCreation();
-            player.SetEvenFilmTiming(store.Playback.EvenFilmTiming); // queued on the worker; a plain property of the player, not an mpv option
-            var playerVm = new PlayerViewModel(player, player.Mpv, store);
-            var shell = new ShellViewModel(store, sync, playerVm, http, TimeProvider.System);
-            var window = new MainWindow { DataContext = shell };
-            desktop.MainWindow = window;
-
-            // The window (and with it the GL render context) is closed before Exit fires,
-            // so the render context is freed before the mpv handle is destroyed (M1).
-            desktop.Exit += (_, _) =>
-            {
-                shell.FlushVod(TimeSpan.FromSeconds(2)); // the last resume point, off the UI thread, bounded
-                playerVm.FlushAudioSettings();
-                player.Dispose();
-                // After the player (M1's order). The shell first: it stops the sync and the timers the service serves.
-                shell.Dispose();
-                sync.Dispose(); // closes every profile database: a clean WAL checkpoint
-                logos.Dispose();
-                foreach (var cache in ImageCaches.All)
-                {
-                    cache.Dispose();
-                }
-
-                catalogHttp.Dispose();
-            };
-
-            if (Spike is { } spike)
-            {
-                new SpikeRunner(spike, player, playerVm, window.Video, desktop).Start();
-            }
-            else
-            {
-                window.Opened += async (_, _) =>
-                {
-                    try
-                    {
-                        await shell.StartAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        // async void: an escaped exception would crash the app. Log it (secrets masked) and carry on.
-                        ErrorLog.Write("Startup failed", ex);
-                    }
-                };
-            }
+            var start = JoinPlayerCreation();
+            // Spec §9: the player exists only when the engine is in place. Otherwise the first-run window comes first (D2).
+            desktop.MainWindow = start.Player is { } player
+                ? CreateMainWindow(desktop, paths, player)
+                : ShowEngineSetup(desktop, paths, start);
         }
 
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static Task<PlayerService>? _playerStart;
+    /// <summary>The main window, its services and their shutdown order (unchanged from M4; moved here from the method above).</summary>
+    private static MainWindow CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop, AppPaths paths, PlayerService player)
+    {
+        var store = ProfileStore.Load(paths, new DpapiSecretProtector());
+        var http = CreateHttpClient();
+        var logos = LogoCache.Shared = new LogoCache(http, paths.ImageCache);
+        ImageCaches.Create(http, paths);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TrimDiskDelay).ConfigureAwait(false); // housekeeping, not startup work
+            logos.TrimDisk();
+            foreach (var cache in ImageCaches.All)
+            {
+                cache.TrimDisk();
+            }
+        });
+        // The catalog sync gets its own connection pool: its parallel category requests (and the long-lived bulk list)
+        // must not occupy the connections the logo cache needs, or the channel logos stop loading during a sync.
+        var catalogHttp = CreateCatalogHttpClient();
+        var sync = new SyncService(store, paths, catalogHttp, TimeProvider.System);
+
+        player.SetEvenFilmTiming(store.Playback.EvenFilmTiming); // queued on the worker; a plain property of the player, not an mpv option
+        var playerVm = new PlayerViewModel(player, player.Mpv, store);
+        playerVm.OpenLogsFolder = () => Launcher.OpenFolder(paths.Logs); // D10's card
+        var updates = new UpdatesViewModel(VelopackUpdater.Create, store, TimeProvider.System, QuietCheckDelay(), Launcher.OpenUrl);
+        var shell = new ShellViewModel(store, sync, playerVm, http, TimeProvider.System, updates: updates);
+        updates.ShutdownRequested += () => desktop.Shutdown(); // Restart to update: the normal shutdown, then Velopack's updater
+        var window = new MainWindow { DataContext = shell };
+        var savingOnClose = false;
+        window.Closing += async (_, e) =>
+        {
+            var pending = updates.PendingCloseWork;
+            if (pending.IsCompleted)
+            {
+                return;
+            }
+
+            e.Cancel = true;
+            if (savingOnClose)
+            {
+                return;
+            }
+
+            savingOnClose = true;
+            await pending;
+            savingOnClose = false;
+            window.Close();
+        };
+
+        // The window (and with it the GL render context) is closed before Exit fires,
+        // so the render context is freed before the mpv handle is destroyed (M1).
+        desktop.Exit += (_, _) =>
+        {
+            shell.FlushVod(TimeSpan.FromSeconds(2)); // the last resume point, off the UI thread, bounded
+            playerVm.FlushAudioSettings();
+            player.Dispose();
+            // After the player (M1's order). The shell first: it stops the sync and the timers the service serves.
+            shell.Dispose();
+            sync.Dispose(); // closes every profile database: a clean WAL checkpoint
+            logos.Dispose();
+            foreach (var cache in ImageCaches.All)
+            {
+                cache.Dispose();
+            }
+
+            catalogHttp.Dispose();
+            updates.ApplyPendingOnExit(); // last: Velopack's updater waits for this process to exit (decision 4: applies on close)
+        };
+
+        if (Spike is { } spike)
+        {
+            new SpikeRunner(spike, player, playerVm, window.Video, desktop).Start();
+        }
+        else
+        {
+            window.Opened += async (_, _) =>
+            {
+                try
+                {
+                    await shell.StartAsync();
+                }
+                catch (Exception ex)
+                {
+                    // async void: an escaped exception would crash the app. Log it (secrets masked) and carry on.
+                    ErrorLog.Write("Startup failed", ex);
+                }
+            };
+        }
+
+        return window;
+    }
+
+    /// <summary>What <see cref="BeginPlayerCreation"/> produced: the engine, and the player when it could be created.</summary>
+    internal sealed record PlayerStart(PlaybackEngine? Engine, PlayerService? Player, Exception? LoadError);
+
+    private static Task<PlayerStart>? _playerStart;
 
     /// <summary>
-    /// Starts loading libmpv and creating the player on a pool thread while Avalonia is still initialising (about half a
-    /// second of start-up that only needs the CPU and the disk). <see cref="PlayerService"/> has no thread affinity: its
-    /// worker thread is its own, and the render context (which does) is created later, on the UI thread, as before.
+    /// Spec §9: prepares the playback engine (Task 2), then, when it is ready, loads libmpv and creates the player on a pool thread
+    /// while Avalonia is still initialising (about half a second of start-up that only needs the CPU and the disk).
+    /// <see cref="PlayerService"/> has no thread affinity: its worker thread is its own, and the render context (which does) is
+    /// created later, on the UI thread, as before.
     /// </summary>
     internal static void BeginPlayerCreation()
     {
-        _playerStart = Task.Run(() => new PlayerService(PlayerOptions()));
+        _playerStart = Task.Run(StartPlayer);
+    }
+
+    private static PlayerStart StartPlayer()
+    {
+        return OperatingSystem.IsWindows()
+            ? StartWindowsPlayer()
+            : new PlayerStart(null, new PlayerService(PlayerOptions()), null);
+    }
+
+    /// <summary>Waits for <see cref="BeginPlayerCreation"/> (or does it now); a failure in a dev build surfaces here, as before.</summary>
+    private static PlayerStart JoinPlayerCreation()
+    {
+        var start = _playerStart ?? Task.Run(StartPlayer);
+        _playerStart = null;
+        return start.GetAwaiter().GetResult(); // the documented join (M1): no new blocking wait is added
+    }
+
+    /// <summary>D7's delay; a -local.N hook build may shorten it for scripts/test-local-update.ps1.</summary>
+    private static TimeSpan? QuietCheckDelay()
+    {
+#if ZAPLINE_TEST_HOOKS
+        if (TestHooks.UpdateDelay is { } delay)
+        {
+            return delay;
+        }
+#endif
+        return null;
     }
 
     /// <summary>Settings → Playback (D10: read once, at start-up), with the spike's overrides on top.</summary>
@@ -121,14 +186,6 @@ public sealed partial class App : Application
         }
 
         return options;
-    }
-
-    /// <summary>Waits for <see cref="BeginPlayerCreation"/> (or creates the player now); a failure surfaces here, as before.</summary>
-    private static PlayerService JoinPlayerCreation()
-    {
-        var start = _playerStart ?? Task.Run(() => new PlayerService(PlayerOptions()));
-        _playerStart = null;
-        return start.GetAwaiter().GetResult();
     }
 
     private static readonly TimeSpan TrimDiskDelay = TimeSpan.FromSeconds(30);

@@ -23,6 +23,19 @@ public sealed class SettingsFile
 
     /// <summary>Deviation 10: global playback defaults. Absent in files from before M4 (defaults apply).</summary>
     public StoredPlayback? Playback { get; set; }
+
+    /// <summary>M5: the update check. Absent in files from before M5 (defaults apply: check on start).</summary>
+    public StoredUpdates? Updates { get; set; }
+}
+
+public sealed class StoredUpdates
+{
+    /// <summary>D8: on unless the user turned it off.</summary>
+    public bool CheckOnStart { get; set; } = true;
+
+    public UpdateSettings ToSettings() => new(CheckOnStart);
+
+    public static StoredUpdates From(UpdateSettings s) => new() { CheckOnStart = s.CheckOnStart };
 }
 
 public sealed class StoredPlayback

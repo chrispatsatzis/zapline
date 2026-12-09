@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Zapline.App.ViewModels"
+        x:Class="Zapline.App.Views.EngineSetupWindow"
+        x:DataType="vm:EngineSetupViewModel"
+        Title="Zapline"
+        Icon="avares://Zapline/Assets/Zapline.ico"
+        Width="540" Height="400" CanResize="False" WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource UiFont}" Background="{StaticResource SurfaceBaseBrush}">
+  <!-- Spec §9, D2–D4: the first-run playback-engine window. Opaque Midnight surface, like the main window (no Mica). -->
+  <Grid RowDefinitions="Auto,*,Auto" Margin="28,24,28,22">
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <Image Source="avares://Zapline/Assets/Zapline.png" Width="32" Height="32" VerticalAlignment="Center" />
+      <TextBlock x:Name="EngineHeading" Text="{Binding Heading}" Classes="title" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Spacing="16" Margin="0,20,0,0">
+      <TextBlock x:Name="EngineExplanation" Text="{Binding Body}" Classes="body" TextWrapping="Wrap" />
+      <StackPanel Spacing="8" IsVisible="{Binding IsWorking}">
+        <ProgressBar x:Name="EngineProgress" Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="False"
+                     Height="6" MinHeight="6" CornerRadius="3" />
+        <TextBlock x:Name="EngineStatus" Text="{Binding StatusText}" Classes="caption" />
+      </StackPanel>
+      <TextBlock x:Name="EngineError" Text="{Binding ErrorText}" Classes="body" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}"
+                 IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="EngineOpenLogsButton" Classes="ghost" Content="Open logs" Command="{Binding OpenLogsCommand}" TabIndex="1"
+              IsVisible="{Binding ShowOpenLogs}" AutomationProperties.Name="Open logs folder" />
+      <Button x:Name="EngineQuitButton" Classes="ghost" Content="Quit" Command="{Binding QuitCommand}" TabIndex="2"
+              IsVisible="{Binding !IsWorking}" AutomationProperties.Name="Quit Zapline" />
+      <Button x:Name="EngineCancelButton" Classes="ghost" Content="Cancel" Command="{Binding CancelCommand}"
+              IsVisible="{Binding IsWorking}" AutomationProperties.Name="Cancel the download" />
+      <Button x:Name="EngineDownloadButton" Classes="accent" Content="{Binding DownloadLabel}" Command="{Binding DownloadCommand}" TabIndex="0"
+              IsVisible="{Binding !IsWorking}" AutomationProperties.Name="{Binding DownloadLabel}" />
+    </StackPanel>
+  </Grid>
+</Window>

@@ -24,8 +24,13 @@
       <StackPanel Spacing="10">
         <TextBlock x:Name="OverlayLabel" Text="{Binding Player.OverlayText}" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}"
                    HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
+        <TextBlock x:Name="OverlayDetail" Text="{Binding Player.OverlayDetail}" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                   HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
+                   IsVisible="{Binding Player.OverlayDetail, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <Button x:Name="RetryButton" HorizontalAlignment="Center" Classes="accent" Content="Retry"
                 Command="{Binding Player.RetryCommand}" IsVisible="{Binding Player.ShowRetry}" />
+        <Button x:Name="OpenLogsButton" HorizontalAlignment="Center" Classes="ghost" Content="Open logs"
+                Command="{Binding Player.OpenLogsCommand}" IsVisible="{Binding Player.ShowOpenLogs}" AutomationProperties.Name="Open logs folder" />
       </StackPanel>
     </Border>
 

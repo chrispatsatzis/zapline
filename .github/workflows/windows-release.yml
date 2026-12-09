@@ -1,10 +1,12 @@
 name: Windows release build
 
+# Spec §9 (M5): started by hand on main. "package" builds, checks and (optionally) signs; "publish" is the only job that can
+# write, and it creates a DRAFT release for the maintainer to review and publish. No tag trigger.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version without a v prefix (for example 0.1.0-preview.4)
+        description: Version without a v prefix (for example 0.2.0-preview.1)
         required: true
         type: string
       sign_installer:
@@ -13,17 +15,26 @@ on:
         default: false
         type: boolean
 
-permissions:
-  actions: read
-  contents: read
+permissions: {}
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
 
 jobs:
   package:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    permissions:
+      actions: read   # SignPath reads the unsigned installer artifact
+      contents: read
     env:
       RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_DIR: artifacts/release/${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      previous_tag: ${{ steps.previous.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,14 +43,65 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Check the version
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$') { throw "Not a version: $env:RELEASE_VERSION" }
+          if ($env:RELEASE_VERSION -match '-local\.') { throw 'x.y.z-local.N versions are for scripts/test-local-update.ps1 only.' }
+          gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/v$env:RELEASE_VERSION" --silent 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "The tag v$env:RELEASE_VERSION already exists." }
+          exit 0
+
+      - name: Find the previous release with an update feed
+        id: previous
+        shell: pwsh
+        run: |
+          $tag = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" `
+            --jq '[.[] | select(.draft == false) | select(any(.assets[]; .name == "releases.win.json"))] | .[0].tag_name // ""'
+          if ($LASTEXITCODE -ne 0) { throw 'Listing the releases failed.' }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Previous release with a feed: $(if ($tag) { $tag } else { 'none (no delta package)' })"
+
+      - name: Restore the .NET tools
+        run: dotnet tool restore
+
+      - name: Download the previous release (delta base)
+        if: steps.previous.outputs.tag != ''
+        shell: pwsh
+        env:
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          if ($env:PREVIOUS_TAG -notmatch '^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$') { throw 'Unexpected previous release tag.' }
+          $name = "Zapline-$($Matches[1])-full.nupkg"
+          New-Item -ItemType Directory -Force $env:RELEASE_DIR | Out-Null
+          gh release download $env:PREVIOUS_TAG --repo $env:GITHUB_REPOSITORY --dir $env:RELEASE_DIR --pattern releases.win.json --pattern $name
+          if ($LASTEXITCODE -ne 0) { throw 'Downloading the previous published release failed.' }
+          $feed = Get-Content -LiteralPath (Join-Path $env:RELEASE_DIR 'releases.win.json') -Raw | ConvertFrom-Json
+          $asset = @($feed.Assets | Where-Object { $_.FileName -eq $name })
+          $file = Get-Item -LiteralPath (Join-Path $env:RELEASE_DIR $name)
+          if ($asset.Count -ne 1 -or $asset[0].Size -ne $file.Length -or
+              $asset[0].SHA256 -ne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) {
+            throw 'The downloaded delta base does not match the previous release feed.'
+          }
+          Write-Host "Verified delta base: $name ($($file.Length) bytes)"
+
       - name: Build Windows packages
         shell: pwsh
         run: ./scripts/package-windows.ps1 -Version $env:RELEASE_VERSION
 
+      - name: Check the update feed
+        shell: pwsh
+        env:
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          $delta = @{}
+          if ($env:PREVIOUS_TAG) { $delta.RequireDelta = $true }
+          ./scripts/check-release-files.ps1 -Dir $env:RELEASE_DIR -Version $env:RELEASE_VERSION @delta
+
       - name: Check installer metadata
         shell: pwsh
         run: |
-          $setup = Get-Item -LiteralPath "artifacts/release/$env:RELEASE_VERSION/Zapline-win-Setup.exe"
+          $setup = Get-Item -LiteralPath "$env:RELEASE_DIR/Zapline-win-Setup.exe"
           if ($setup.VersionInfo.ProductName -ne 'Zapline' -or
               $setup.VersionInfo.ProductVersion -ne $env:RELEASE_VERSION) {
             throw 'The installer product name or version does not match the signing policy.'
@@ -47,18 +109,11 @@ jobs:
 
       - name: Upload the unsigned installer
         id: unsigned-installer
+        if: inputs.sign_installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zapline-${{ inputs.version }}-setup-unsigned
           path: artifacts/release/${{ inputs.version }}/Zapline-win-Setup.exe
-          if-no-files-found: error
-          compression-level: 0
-
-      - name: Upload the portable ZIP
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: zapline-${{ inputs.version }}-portable-unsigned
-          path: artifacts/release/${{ inputs.version }}/Zapline-win-Portable.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -78,7 +133,7 @@ jobs:
           wait-for-completion-timeout-in-seconds: 1800
           output-artifact-directory: artifacts/signed
 
-      - name: Verify the signed installer and write download checksums
+      - name: Verify the signed installer and use it
         if: inputs.sign_installer
         shell: pwsh
         run: |
@@ -91,21 +146,87 @@ jobs:
               $setup.VersionInfo.ProductVersion -ne $env:RELEASE_VERSION) {
             throw 'Signed installer metadata does not match the requested release.'
           }
-          $portable = "artifacts/release/$env:RELEASE_VERSION/Zapline-win-Portable.zip"
-          Copy-Item -LiteralPath $portable -Destination 'artifacts/signed'
-          Get-FileHash -LiteralPath $setup.FullName, 'artifacts/signed/Zapline-win-Portable.zip' -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path -Leaf $_.Path)" } |
-            Set-Content -LiteralPath 'artifacts/signed/SHA256SUMS.txt' -Encoding ascii
+          Copy-Item -LiteralPath $setup.FullName -Destination "$env:RELEASE_DIR/Zapline-win-Setup.exe" -Force
           Write-Host "Installer signer: $($signature.SignerCertificate.Subject)"
 
-      - name: Upload verified release files
-        if: inputs.sign_installer
+      - name: Write the checksums
+        shell: pwsh
+        env:
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          $delta = @{}
+          if ($env:PREVIOUS_TAG) { $delta.RequireDelta = $true }
+          ./scripts/check-release-files.ps1 -Dir $env:RELEASE_DIR -Version $env:RELEASE_VERSION -WriteSums @delta
+
+      - name: Upload the release folder
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: zapline-${{ inputs.version }}-signed-setup-and-portable
-          path: |
-            artifacts/signed/Zapline-win-Setup.exe
-            artifacts/signed/Zapline-win-Portable.zip
-            artifacts/signed/SHA256SUMS.txt
+          name: zapline-${{ inputs.version }}-release
+          path: artifacts/release/${{ inputs.version }}/
           if-no-files-found: error
           compression-level: 0
+
+  publish:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # the only write in this workflow: the draft release and its assets
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_DIR: artifacts/release/${{ inputs.version }}
+      PREVIOUS_TAG: ${{ needs.package.outputs.previous_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Restore the .NET tools
+        run: dotnet tool restore
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zapline-${{ inputs.version }}-release
+          path: artifacts/release/${{ inputs.version }}
+
+      - name: Create the draft release
+        shell: pwsh
+        run: |
+          $pre = if ($env:RELEASE_VERSION.Contains('-')) { @('--pre') } else { @() }
+          dotnet tool run vpk -- upload github --repoUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN `
+            --channel win --outputDir $env:RELEASE_DIR --tag "v$env:RELEASE_VERSION" --releaseName "Zapline $env:RELEASE_VERSION" `
+            --targetCommitish $env:GITHUB_SHA @pre
+          if ($LASTEXITCODE -ne 0) { throw 'vpk upload github failed.' }
+
+      - name: Add the checksums and the notes
+        shell: pwsh
+        run: |
+          $tag = "v$env:RELEASE_VERSION"
+          gh release upload $tag "$env:RELEASE_DIR/SHA256SUMS.txt" --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Uploading SHA256SUMS.txt failed.' }
+          $notesArgs = @('-X', 'POST', "repos/$env:GITHUB_REPOSITORY/releases/generate-notes", '-f', "tag_name=$tag", '-f', "target_commitish=$env:GITHUB_SHA")
+          if ($env:PREVIOUS_TAG) { $notesArgs += @('-f', "previous_tag_name=$env:PREVIOUS_TAG") }
+          $generated = gh api @notesArgs --jq '.body'
+          if ($LASTEXITCODE -ne 0) { throw 'Generating the notes failed.' }
+          $template = (Get-Content -LiteralPath .github/release-notes-template.md -Raw).Replace('{{VERSION}}', $env:RELEASE_VERSION)
+          Set-Content -LiteralPath release-notes.md -Value ($template + "`n" + ($generated -join "`n")) -Encoding utf8NoBOM
+          gh release edit $tag --repo $env:GITHUB_REPOSITORY --notes-file release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw 'Writing the notes failed.' }
+
+      - name: Check the draft
+        shell: pwsh
+        run: |
+          $release = gh release view "v$env:RELEASE_VERSION" --repo $env:GITHUB_REPOSITORY --json isDraft,isPrerelease,tagName,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'The draft release was not found.' }
+          if (-not $release.isDraft) { throw 'The release must be a draft.' }
+          if ($release.isPrerelease -ne $env:RELEASE_VERSION.Contains('-')) { throw 'The prerelease flag is wrong.' }
+          $names = @($release.assets | ForEach-Object name)
+          $expected = @('Zapline-win-Setup.exe', 'Zapline-win-Portable.zip', "Zapline-$env:RELEASE_VERSION-full.nupkg", 'releases.win.json', 'SHA256SUMS.txt')
+          if ($env:PREVIOUS_TAG) { $expected += "Zapline-$env:RELEASE_VERSION-delta.nupkg" }
+          $missing = $expected | Where-Object { $_ -notin $names }
+          if ($missing) { throw "The draft lacks: $($missing -join ', ')" }
+          if ($names | Where-Object { $_ -match '^(libmpv-2|vulkan-1)\.dll$' }) { throw 'The draft must not contain an engine DLL.' }
+          Write-Host "Draft v$env:RELEASE_VERSION (prerelease: $($release.isPrerelease)) assets:"
+          $names | ForEach-Object { Write-Host "  $_" }

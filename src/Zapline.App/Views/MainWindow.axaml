@@ -15,6 +15,8 @@
         chrome:WindowDrawnDecorations.TitleBarDecorations="MinimizeButton, MaximizeButton, CloseButton"
         ExtendClientAreaTitleBarHeightHint="40">
   <Window.Styles>
+    <Style Selector="TextBlock#SyncLabel"><Setter Property="MaxWidth" Value="420" /></Style>
+    <Style Selector="TextBlock#SyncLabel.update-visible"><Setter Property="MaxWidth" Value="180" /></Style>
     <!-- Opaque Midnight surfaces (no Mica: the DirectComposition render loop supports no backdrop). -->
     <Style Selector="Window"><Setter Property="Background" Value="{StaticResource SurfaceBaseBrush}" /></Style>
     <Style Selector="Border#TitleBar"><Setter Property="Background" Value="{StaticResource SurfaceRailBrush}" /></Style>
@@ -37,19 +39,42 @@
     <!-- Title bar: drag region (caption buttons are drawn by the system on the right). -->
     <Border x:Name="TitleBar" Grid.Row="0" Grid.ColumnSpan="2"
             PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="16,0,148,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,0,148,0">
         <Image Source="avares://Zapline/Assets/Zapline.png" Width="20" Height="20" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="10,0,0,0" VerticalAlignment="Center">
+        <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="10,0,10,0" VerticalAlignment="Center">
           <TextBlock Text="Zapline" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" />
-          <TextBlock Text="{Binding ActiveProfileName}" Classes="caption" IsVisible="{Binding ShowNavigation}" />
-        </StackPanel>
+          <TextBlock Grid.Column="1" Text="{Binding ActiveProfileName}" Classes="caption" TextTrimming="CharacterEllipsis" IsVisible="{Binding ShowNavigation}" />
+        </Grid>
+        <!-- M5 (D5): the update notice, left of the sync controls; on every page (not tied to ShowNavigation); hidden in fullscreen
+             with the title bar. Nothing downloads until Download (user decision 4). -->
+        <Border x:Name="UpdateNotice" Grid.Column="2" Classes="pill" Margin="0,0,10,0" Padding="10,0,2,0" VerticalAlignment="Center"
+                IsVisible="{Binding Updates.IsNoticeVisible}">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <TextBlock Classes="icon" FontSize="12" Text="{StaticResource IconInfo}" Foreground="{StaticResource AccentBrush}"
+                       VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBlock x:Name="UpdateNoticeText" Text="{Binding Updates.NoticeText}" Classes="caption" FontFeatures="+tnum"
+                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"
+                       MaxWidth="260" TextTrimming="CharacterEllipsis" />
+            <Button x:Name="UpdateWhatsNewButton" Classes="notice" Content="What's new" Command="{Binding Updates.OpenReleaseNotesCommand}"
+                    IsVisible="{Binding Updates.IsAvailable}" AutomationProperties.Name="What's new in this version" />
+            <Button x:Name="UpdateDownloadButton" Classes="notice" Content="{Binding Updates.DownloadLabel}" Command="{Binding Updates.DownloadCommand}"
+                    IsVisible="{Binding Updates.IsAvailable}" AutomationProperties.Name="Download the update" />
+            <Button x:Name="UpdateCancelButton" Classes="notice" Content="Cancel" Command="{Binding Updates.CancelDownloadCommand}"
+                    IsVisible="{Binding Updates.IsDownloading}" AutomationProperties.Name="Cancel the update download" />
+            <Button x:Name="UpdateRestartButton" Classes="notice" Content="Restart to update" Command="{Binding Updates.RestartCommand}"
+                    IsVisible="{Binding Updates.IsReady}" AutomationProperties.Name="Restart to update" />
+            <Button x:Name="UpdateNotNowButton" Classes="notice" Content="Not now" Command="{Binding Updates.NotNowCommand}"
+                    IsVisible="{Binding !Updates.IsDownloading}" AutomationProperties.Name="Not now" />
+          </StackPanel>
+        </Border>
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowNavigation}">
           <Border Classes="chip" IsVisible="{Binding IsBusy}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <TextBlock x:Name="SyncSpinner" Classes="icon" FontSize="12" Text="{StaticResource IconRefresh}" Foreground="{StaticResource AccentBrush}">
                 <TextBlock.RenderTransform><RotateTransform /></TextBlock.RenderTransform>
               </TextBlock>
-              <TextBlock x:Name="SyncLabel" Text="{Binding ActivityText}" Classes="caption" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="SyncLabel" Text="{Binding ActivityText}" Classes="caption" Classes.update-visible="{Binding Updates.IsNoticeVisible}"
+                         TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Border>
           <Button x:Name="RefreshButton" Classes="icon" Content="{StaticResource IconRefresh}" Command="{Binding RefreshCommand}"

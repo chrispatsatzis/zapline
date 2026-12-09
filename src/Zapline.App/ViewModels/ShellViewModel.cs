@@ -39,7 +39,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private string? _syncProfileId;
 
     public ShellViewModel(ProfileStore store, SyncService sync, PlayerViewModel player, HttpClient http, TimeProvider time,
-        LiveTimings? timings = null)
+        LiveTimings? timings = null, UpdatesViewModel? updates = null)
     {
         _store = store;
         _sync = sync;
@@ -47,6 +47,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _time = time;
         _timings = timings ?? LiveTimings.Default;
         Player = player;
+        Updates = updates ?? new UpdatesViewModel(() => UnsupportedUpdater.Instance, store, time);
         LoadWarning = store.LoadWarning;
         var ui = Avalonia.Threading.Dispatcher.UIThread; // captured on the UI thread: sync events come from background threads
         _sync.CatalogSwapped += id => ui.Post(() => Forget(OnCatalogSwappedAsync(id)));
@@ -56,6 +57,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     public PlayerViewModel Player { get; }
+
+    /// <summary>M5: the update check, the title-bar notice and Settings → About.</summary>
+    public UpdatesViewModel Updates { get; }
 
     public ObservableCollection<ProfileItem> Profiles { get; } = [];
 
@@ -187,6 +191,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public async Task StartAsync()
     {
+        Updates.Start(); // D7: independent of the source; onboarding included
         RefreshProfiles();
         if (_store.Active is not { } profile)
         {
@@ -260,6 +265,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        Updates.Dispose();
         Vod?.Dispose();
         _disposed = true;
         _refreshTimerCts?.Cancel();
