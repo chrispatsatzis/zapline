@@ -11,6 +11,7 @@ namespace Zapline.Core.Tests;
 
 /// <summary>Spec §8: a big guide imports in bounded time and memory, and user writes stay responsive meanwhile. Slow: ZAPLINE_SLOW=1 only.</summary>
 [Collection("Benchmarks")]
+[Trait("Category", "Timing")]
 public sealed class GuideImportBenchmarkTests
 {
     [Fact]

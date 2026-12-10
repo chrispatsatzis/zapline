@@ -8,6 +8,7 @@ using Zapline.Core.Tests.Fixtures;
 namespace Zapline.Core.Tests;
 
 [Collection("Benchmarks")]
+[Trait("Category", "Timing")]
 public sealed class LibraryBenchmarkTests
 {
     private static void Log(string line) => TestContext.Current.TestOutputHelper?.WriteLine(line);

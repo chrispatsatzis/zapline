@@ -8,6 +8,7 @@ namespace Zapline.Core.Tests;
 
 /// <summary>Spec §8: synthetic 8-day guide; now/next and Guide-window queries &lt; 50 ms (median of 5 after a warm-up).</summary>
 [Collection("Benchmarks")]
+[Trait("Category", "Timing")]
 public sealed class EpgBenchmarkTests(ITestOutputHelper output)
 {
     private const int Channels = 3000;
