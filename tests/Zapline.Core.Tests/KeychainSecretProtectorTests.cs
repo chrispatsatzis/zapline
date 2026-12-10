@@ -106,6 +106,52 @@ public sealed class KeychainSecretProtectorTests
         Assert.Equal([new StreamCredential("a", "1")], store.GetSecrets(profile).StreamCredentials);
     }
 
+    /// <summary>
+    /// A keychain read can wait for the user to answer a prompt. Meanwhile the store's lock stays free, so the UI thread can
+    /// still read the active source (opening Settings) and doesn't freeze until the prompt is dismissed.
+    /// </summary>
+    [Theory]
+    [InlineData("read secrets")]
+    [InlineData("set the guide address")]
+    [InlineData("merge stream credentials")]
+    [InlineData("update the account")]
+    public async Task A_PendingKeychainPrompt_DoesNotBlockReadersOfTheStore(string action)
+    {
+        using var dir = new TempDir();
+        var paths = new AppPaths(dir.Path, false);
+        var key = NewKey();
+        var profile = ProfileStoreTests.Xtream();
+        ProfileStore.Load(paths, new KeychainSecretProtector(_ => key)).Add(profile, new ProfileSecrets(null, "alice", "s3cret"));
+
+        using var asked = new ManualResetEventSlim();
+        using var answered = new ManualResetEventSlim();
+        var store = ProfileStore.Load(paths, new KeychainSecretProtector(_ =>
+        {
+            asked.Set();
+            answered.Wait(TimeSpan.FromSeconds(30)); // the prompt is on screen until the user answers it
+            return key;
+        }));
+
+        var pending = Task.Run(() =>
+        {
+            switch (action)
+            {
+                case "read secrets": store.GetSecrets(profile); break;
+                case "set the guide address": store.SetXmltvUrl(profile.Id, "http://guide.example/x.xml"); break;
+                case "merge stream credentials": store.MergeStreamCredentials(profile.Id, [new StreamCredential("a", "1")]); break;
+                default: store.Update(profile, new ProfileSecrets(null, "bob", "pw")); break;
+            }
+        });
+        Assert.True(asked.Wait(TimeSpan.FromSeconds(10)), "the keychain was never asked");
+
+        var active = await Task.Run(() => store.Active).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(profile.Id, active?.Id);
+        Assert.False(pending.IsCompleted);
+
+        answered.Set();
+        await pending.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     [SupportedOSPlatform("macos")] // skipped elsewhere: xunit calls it, the guard below leaves
     public void Keychain_RoundTrip_OnMacOS()

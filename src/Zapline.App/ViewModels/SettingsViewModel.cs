@@ -158,6 +158,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private static readonly string CredentialsUnreadableText =
         $"Saved credentials can't be read on this {(OperatingSystem.IsMacOS() ? "Mac" : "PC")}. Enter the username and password again.";
 
+    /// <summary>macOS: the keychain refused for now (a denied prompt, a locked keychain). Nothing was saved or cleared.</summary>
+    internal const string KeychainUnavailableText =
+        "Zapline couldn't use its key in your keychain, so nothing was saved. Save again, and choose Allow when macOS asks.";
+
     /// <summary>Saves an edited source; returns an error text or null.</summary>
     internal async Task<string?> SaveSourceAsync(SourceEditorViewModel e, SourceItem row)
     {
@@ -189,7 +193,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     M3uFilePath = e.IsM3uFile ? e.M3uFilePath.Trim() : current.M3uFilePath,
                 };
                 ProfileSecrets? secrets = null;
-                if (e.IsM3uFile && !_store.CanReadSecrets(current))
+                // Only blobs that are unreadable for good are cleared. When the keychain refuses for now, a file source keeps
+                // them as they are (secrets stays null) and the rest of the edit is saved.
+                if (e.IsM3uFile && _store.HasUnreadableSecrets(current))
                 {
                     // A file source has no credential boxes: clear the unreadable blobs, the next sync learns the pairs from the file again.
                     guideAddressLost = _store.HasGuideAddress(current.Id);
@@ -202,6 +208,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     try
                     {
                         stored = _store.GetSecrets(current);
+                    }
+                    catch (SourceException ex) when (ProfileStore.IsUnavailableForNow(ex))
+                    {
+                        return (null, KeychainUnavailableText); // the typed values are merged with ones that can't be read now
                     }
                     catch (SourceException)
                     {
@@ -241,6 +251,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (SettingsReadOnlyException ex)
         {
             return ex.Message;
+        }
+        catch (SecretsUnavailableException)
+        {
+            return KeychainUnavailableText; // encrypting the new values needed the keychain, which refused
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {

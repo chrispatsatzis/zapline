@@ -8,6 +8,14 @@ public interface ISecretProtector
     string Protect(string plaintext);
 
     string Unprotect(string protectedText);
+
+    /// <summary>
+    /// Gets what <see cref="Protect"/> and <see cref="Unprotect"/> need before a caller takes a lock: on macOS the keychain key,
+    /// whose first read can wait for the user to answer a prompt. Throws as they do. DPAPI needs nothing.
+    /// </summary>
+    void Prepare()
+    {
+    }
 }
 
 /// <summary>

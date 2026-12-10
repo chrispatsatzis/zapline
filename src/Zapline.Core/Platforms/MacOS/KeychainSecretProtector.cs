@@ -49,6 +49,9 @@ public sealed class KeychainSecretProtector : ISecretProtector
         return Convert.ToBase64String(output);
     }
 
+    /// <summary>Reads the key now, or creates it when there is none, so Protect and Unprotect don't touch the keychain later.</summary>
+    public void Prepare() => _ = Key(create: true);
+
     public string Unprotect(string protectedText)
     {
         ArgumentNullException.ThrowIfNull(protectedText);
