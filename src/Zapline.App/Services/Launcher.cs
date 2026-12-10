@@ -7,13 +7,13 @@ namespace Zapline.App.Services;
 /// normal calls run on the thread pool; <see cref="OpenFolderAndWait"/> is for the one place with no UI yet (the video-start
 /// failure box, Task 5). Failures are logged, never thrown.
 /// </summary>
-internal static class Launcher
+internal static partial class Launcher
 {
     public static void OpenFolder(string path) => _ = Task.Run(() => OpenFolderAndWait(path));
 
     public static void OpenFolderAndWait(string path) =>
         Start(OperatingSystem.IsMacOS()
-            ? new ProcessStartInfo("/usr/bin/open") { ArgumentList = { path } } // Finder
+            ? FinderStartInfo(path)
             : new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true }, "a folder");
 
     /// <summary>Only absolute https URLs (D11's release page); anything else is ignored.</summary>
