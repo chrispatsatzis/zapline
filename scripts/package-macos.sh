@@ -5,7 +5,7 @@
 #   scripts/package-macos.sh 0.1.0-preview.3 osx-x64    # for Intel Macs
 #
 # The app carries its own .NET runtime and is ad-hoc signed, not notarized: the first time, a copy downloaded from the
-# internet opens only after Open Anyway in System Settings > Privacy & Security (Control-click > Open before macOS 15).
+# internet opens only after Open Anyway in System Settings > Privacy & Security. It needs macOS 15 or later, as .NET 10 does.
 # Like the Windows packages, it doesn't contain libmpv. Zapline loads Homebrew's (brew install mpv) and shows an alert at
 # launch when there is none.
 set -euo pipefail

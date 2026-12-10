@@ -22,7 +22,7 @@
   <key>CFBundleVersion</key>
   <string>@SHORT_VERSION@</string>
   <key>LSMinimumSystemVersion</key>
-  <string>12.0</string>
+  <string>15.0</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.entertainment</string>
   <key>NSPrincipalClass</key>
