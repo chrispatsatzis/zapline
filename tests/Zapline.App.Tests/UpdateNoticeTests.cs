@@ -38,7 +38,9 @@ public sealed class UpdateNoticeTests
 
         var refresh = Find<Button>(window, "RefreshButton");
         var refreshRight = refresh.TranslatePoint(new Point(refresh.Bounds.Width, 0), window)!.Value.X;
-        Assert.True(refreshRight <= window.Bounds.Width - 148, $"refresh ends at {refreshRight}");
+        // The title bar's right margin: Windows' caption buttons, or only padding on macOS (its traffic lights are on the left).
+        var rightMargin = OperatingSystem.IsMacOS() ? 12 : 148;
+        Assert.True(refreshRight <= window.Bounds.Width - rightMargin, $"refresh ends at {refreshRight}");
         Assert.True(Find<Button>(window, "UpdateDownloadButton").IsEffectivelyVisible);
 
         window.Close();

@@ -12,11 +12,13 @@ namespace Zapline.App.Tests;
 /// <summary>A temp data root with an M3U-file profile synced through the real SyncService.</summary>
 internal sealed class TestCatalog : IDisposable
 {
-    private TestCatalog(string root, AppPaths paths, ProfileStore store, SyncService sync, Profile profile, CatalogRepository repo)
+    private TestCatalog(string root, AppPaths paths, ProfileStore store, FakeProtector protector, SyncService sync, Profile profile,
+        CatalogRepository repo)
     {
         Root = root;
         Paths = paths;
         Store = store;
+        Protector = protector;
         Sync = sync;
         Profile = profile;
         Repo = repo;
@@ -27,6 +29,9 @@ internal sealed class TestCatalog : IDisposable
     public AppPaths Paths { get; }
 
     public ProfileStore Store { get; }
+
+    /// <summary>The store's protector: <see cref="FakeProtector.DenyNext"/> acts out a denied keychain prompt.</summary>
+    public FakeProtector Protector { get; }
 
     public SyncService Sync { get; }
 
@@ -47,7 +52,8 @@ internal sealed class TestCatalog : IDisposable
         var paths = new AppPaths(root, false);
         paths.EnsureCreated();
         await File.WriteAllTextAsync(Path.Combine(root, "list.m3u"), Playlist(channels, groups, logo));
-        var store = ProfileStore.Load(paths, new FakeProtector());
+        var protector = new FakeProtector();
+        var store = ProfileStore.Load(paths, protector);
         var profile = new Profile("p1", "Test TV", SourceKind.M3uFile, Path.Combine(root, "list.m3u"), null,
             Profile.DefaultUserAgent, LiveFormat.Ts, 24);
         store.Add(profile, ProfileSecrets.None);
@@ -58,7 +64,7 @@ internal sealed class TestCatalog : IDisposable
             Assert.True(result.Success, result.Message);
         }
 
-        return new TestCatalog(root, paths, store, service, profile, await service.OpenRepositoryAsync(profile));
+        return new TestCatalog(root, paths, store, protector, service, profile, await service.OpenRepositoryAsync(profile));
     }
 
     /// <summary>A second M3U-file profile on the same playlist (its own database; not synced yet).</summary>

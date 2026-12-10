@@ -242,7 +242,7 @@ public sealed class SettingsViewModelTests
         row.Editor.Name = "Renamed";
         await row.Editor.SaveCommand.ExecuteAsync(null);
 
-        Assert.Equal("Saved credentials can't be read on this PC. Enter the username and password again.", row.Editor.Error);
+        Assert.Equal($"Saved credentials can't be read on this {(OperatingSystem.IsMacOS() ? "Mac" : "PC")}. Enter the username and password again.", row.Editor.Error);
         Assert.Equal("My Xtream", lib.Cat.Store.Profiles.Single(p => p.Id == xtream.Id).Name);
         Assert.DoesNotContain("new-user", row.Editor.Error, StringComparison.Ordinal);
     }

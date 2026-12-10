@@ -7,7 +7,7 @@ using Zapline.Core;
 
 namespace Zapline.App;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     public static int Main(string[] args)
@@ -42,6 +42,11 @@ internal static class Program
 
         try
         {
+            if (OperatingSystem.IsMacOS() && !MacPlaybackEngine.EnsureLoadable())
+            {
+                return 1;
+            }
+
             App.BeginPlayerCreation(); // prepares the playback engine (spec §9), then overlaps libmpv's load with Avalonia's start-up
 #if ZAPLINE_TEST_HOOKS
             if (TestHooks.FailAngle)
@@ -69,6 +74,7 @@ internal static class Program
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .With(Win32Options(App.Spike?.Gl))
+            .With(MacOptions())
             .LogToTrace();
 
     internal static Win32PlatformOptions Win32Options(string? gl) =>

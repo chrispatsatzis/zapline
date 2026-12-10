@@ -17,6 +17,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets/Zapline.png" />
     <AvaloniaResource Include="Assets/Zapline.ico" />
+    <AvaloniaResource Include="Assets/Fonts/ZaplineIcons.ttf" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

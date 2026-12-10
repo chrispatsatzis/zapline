@@ -263,13 +263,12 @@ public sealed class ShellViewModelTests
         await TestCatalog.Until(() => shell.BannerText == "Updated · 30 channels");
 
         await shell.SwitchProfileCommand.ExecuteAsync(shell.Profiles.Single(p => p.Id == "p2"));
-        await TestCatalog.SettleAsync();
         Assert.Equal("p2", shell.Live!.Profile.Id);
-        Assert.Equal(1, clock.ActiveTimers); // the old profile's timer was cancelled and a new one armed
+        // The old profile's timer is cancelled and a new one armed: waited for, as a slow machine can be mid-way.
+        await TestCatalog.Until(() => clock.ActiveTimers == 1);
 
         shell.Dispose();
-        await TestCatalog.SettleAsync();
-        Assert.Equal(0, clock.ActiveTimers);
+        await TestCatalog.Until(() => clock.ActiveTimers == 0);
     }
 
     [AvaloniaFact]

@@ -9,7 +9,8 @@ namespace Zapline.Player.Mpv;
 /// before the first mpv call; the resolver then loads it by full path with <c>LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR</c>, so libmpv's own
 /// import of <c>vulkan-1.dll</c> resolves from the same folder before System32, and <c>LOAD_LIBRARY_SEARCH_DEFAULT_DIRS</c> keeps
 /// the exe folder and System32 for everything else. <c>libEGL.dll</c> (the ANGLE forwarder) is loaded by mpv by name at run time,
-/// with the normal search order, which starts at the exe folder where it lives.
+/// with the normal search order, which starts at the exe folder where it lives. On macOS the file is called libmpv.2.dylib, so
+/// the resolver is always installed there and looks where Platforms/MacOS/MpvLibrary.MacOS.cs lists.
 /// </summary>
 public static partial class MpvLibrary
 {
@@ -17,6 +18,8 @@ public static partial class MpvLibrary
     public const string ImportName = "libmpv-2";
     public const string FileName = "libmpv-2.dll";
 
+    private static readonly Lock ResolverGate = new();
+    private static bool _resolverInstalled;
     private static string? _directory;
 
     public static string? EngineDirectory => Volatile.Read(ref _directory);
@@ -28,11 +31,36 @@ public static partial class MpvLibrary
         var previous = Interlocked.CompareExchange(ref _directory, directory, null);
         if (previous is null)
         {
-            NativeLibrary.SetDllImportResolver(typeof(MpvLibrary).Assembly, Resolve);
+            InstallResolver();
         }
         else if (!string.Equals(previous, directory, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("libmpv is already bound to " + previous);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="MpvNative"/>'s static constructor calls this before its first import. On macOS it installs the resolver, since the
+    /// default probing can't find libmpv there; elsewhere it does nothing, and only <see cref="UseDirectory"/> installs one.
+    /// </summary>
+    internal static void Register()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            InstallResolver();
+        }
+    }
+
+    /// <summary>An assembly takes one resolver (a second <c>SetDllImportResolver</c> throws), so both paths share it.</summary>
+    private static void InstallResolver()
+    {
+        lock (ResolverGate)
+        {
+            if (!_resolverInstalled)
+            {
+                NativeLibrary.SetDllImportResolver(typeof(MpvLibrary).Assembly, Resolve);
+                _resolverInstalled = true;
+            }
         }
     }
 
@@ -43,8 +71,15 @@ public static partial class MpvLibrary
     /// <summary>libmpv's client API version: the first real call into the DLL (used by the engine check).</summary>
     public static ulong ApiVersion() => MpvNative.mpv_client_api_version();
 
-    private static IntPtr Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath) =>
-        PathFor(libraryName, EngineDirectory) is { } path ? Load(path) : IntPtr.Zero;
+    private static IntPtr Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (PathFor(libraryName, EngineDirectory) is { } path)
+        {
+            return Load(path);
+        }
+
+        return OperatingSystem.IsMacOS() ? ResolveMacOS(libraryName) : IntPtr.Zero;
+    }
 
     private static IntPtr Load(string path) =>
         OperatingSystem.IsWindows() ? LoadWindowsLibrary(path) : NativeLibrary.Load(path);

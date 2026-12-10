@@ -38,8 +38,9 @@
           <StackPanel Spacing="6">
             <Image Source="avares://Zapline/Assets/Zapline.png" Width="40" Height="40" HorizontalAlignment="Left" />
             <TextBlock Text="Welcome to Zapline" Classes="display" Margin="0,10,0,0" />
-            <TextBlock Classes="secondary" TextWrapping="Wrap"
-                       Text="Sign in with the details your IPTV provider gave you. They're stored encrypted on this PC." />
+            <TextBlock Classes="secondary" TextWrapping="Wrap">
+              <Run Text="Sign in with the details your IPTV provider gave you. They're stored encrypted on this " /><Run Text="{OnPlatform PC, macOS=Mac}" /><Run Text="." />
+            </TextBlock>
           </StackPanel>
 
           <!-- Step: source -->

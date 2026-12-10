@@ -71,8 +71,46 @@ powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -Version 0.
 
 Packages are written to `artifacts/release/<version>/`. They don't contain libmpv; Zapline downloads it on first start. Local packages are unsigned and may trigger Windows SmartScreen. `scripts/test-local-update.ps1` builds two local versions and checks the whole update path (first-run download, notice, consent, restart) against a local feed, without touching an installed Zapline.
 
+### macOS
+
+Zapline runs on macOS 15 or later on Apple silicon, the oldest macOS that .NET 10 supports. You need [Homebrew](https://brew.sh), mpv, and the .NET 10 SDK.
+
+1. Install mpv. It provides libmpv, the playback engine Zapline uses.
+
+   ```bash
+   brew install mpv
+   ```
+
+2. Install the .NET 10 SDK with the macOS installer from the [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0). Don't use `brew install --cask dotnet-sdk`: it installs a newer SDK, and this repo builds with .NET 10. Without admin rights, use Microsoft's install script instead, which puts the SDK in `~/.dotnet`.
+
+   ```bash
+   curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
+   bash dotnet-install.sh --channel 10.0
+   export PATH="$HOME/.dotnet:$PATH"   # add this line to ~/.zshrc as well
+   ```
+
+   From the repo root, `dotnet --version` should print a 10.0 version.
+
+3. Build, test, and run Zapline from the repo root.
+
+   ```bash
+   dotnet build Zapline.slnx
+   dotnet test Zapline.slnx
+   dotnet run --project src/Zapline.App -c Release
+   ```
+
+On first launch, open an M3U file, paste a playlist URL, or sign in to your Xtream provider. Saved passwords are encrypted with a key kept in your login keychain. After you rebuild Zapline, macOS may ask whether Zapline can use that key; choose **Always Allow**. Your settings and library live in `~/Library/Application Support/Zapline`. Shortcuts use <kbd>⌘</kbd> where Windows uses <kbd>Ctrl</kbd>.
+
+To make `Zapline.app`, packed as a DMG and a ZIP, run the packaging script.
+
+```bash
+scripts/package-macos.sh 0.2.0-preview.1
+```
+
+Packages are written to `artifacts/release/<version>/`. To install, open the DMG and drag Zapline to Applications. The app includes the .NET runtime but not libmpv, so every Mac that runs it needs `brew install mpv`; without it, Zapline shows an alert at launch. The Mac app doesn't update itself; download newer versions from the [Releases page](https://github.com/chrispatsatzis/zapline/releases). The app is ad-hoc signed and not notarized, so the first time you open a copy downloaded from the internet, macOS blocks it: choose **Open Anyway** in System Settings > Privacy & Security.
+
 If you develop in WSL, `scripts/win.sh` mirrors the checkout to `C:\dev\zapline` and runs the command you give it with the Windows toolchain. Fetch the native DLLs on the Windows side once, and again if the lock file changes. You can also build and run the cross-platform tests on Linux.
 
 ## License
 
-Zapline is licensed under [GPL-3.0-or-later](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for what the Windows package includes and where the playback downloads come from.
+Zapline is licensed under [GPL-3.0-or-later](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for what the Windows and macOS packages include and where the playback downloads come from.

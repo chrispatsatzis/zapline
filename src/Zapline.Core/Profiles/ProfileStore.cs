@@ -308,6 +308,7 @@ public sealed class ProfileStore : IAudioSettings
     /// </param>
     public void Add(Profile profile, ProfileSecrets secrets, bool setupComplete = true)
     {
+        PrepareFor(secrets);
         Commit(() =>
         {
             var stored = new StoredProfile { Id = profile.Id, Name = profile.Name, SetupComplete = setupComplete };
@@ -324,6 +325,7 @@ public sealed class ProfileStore : IAudioSettings
     /// <param name="secrets">Null keeps the stored secrets.</param>
     public void Update(Profile profile, ProfileSecrets? secrets)
     {
+        PrepareFor(secrets);
         Commit(() =>
         {
             var stored = _file.Profiles.Single(p => p.Id == profile.Id);
@@ -401,20 +403,30 @@ public sealed class ProfileStore : IAudioSettings
     }
 
     /// <summary>Deviation 8: replaces the account pairs the stored M3U stream URLs refer to.</summary>
-    public void SetStreamCredentials(string id, IReadOnlyList<StreamCredential> pairs) =>
+    public void SetStreamCredentials(string id, IReadOnlyList<StreamCredential> pairs)
+    {
+        _protector.Prepare();
         Commit(() =>
         {
             var stored = _file.Profiles.Single(p => p.Id == id);
             stored.ProtectedStreamCredentials = _protector.Protect(JsonSerializer.Serialize(pairs, Json));
         });
+    }
 
     /// <summary>Spec §4.7: sets (DPAPI) or, with null or blank, removes the guide address the user added.</summary>
-    public void SetXmltvUrl(string id, string? url) =>
+    public void SetXmltvUrl(string id, string? url)
+    {
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            _protector.Prepare();
+        }
+
         Commit(() =>
         {
             var stored = _file.Profiles.Single(p => p.Id == id);
             stored.ProtectedXmltvUrl = string.IsNullOrWhiteSpace(url) ? null : _protector.Protect(url.Trim());
         });
+    }
 
     /// <summary>Spec §4.1 guide time offset in hours (clamped to −12…+14).</summary>
     public void SetEpgOffset(string id, double hours)
@@ -434,6 +446,7 @@ public sealed class ProfileStore : IAudioSettings
     /// </summary>
     public void MergeStreamCredentials(string id, IReadOnlyList<StreamCredential> pairs)
     {
+        _protector.Prepare(); // the decrypt and encrypt below then run under the lock without asking the keychain
         byte[]? bytes = null;
         long seq = 0;
         lock (_gate)
@@ -453,9 +466,9 @@ public sealed class ProfileStore : IAudioSettings
                     merged = JsonSerializer.Deserialize<List<StreamCredential>>(json, Json) ?? [];
                 }
             }
-            catch (Exception ex) when (ex is CryptographicException or JsonException)
+            catch (Exception ex) when (ex is CryptographicException and not SecretsUnavailableException or JsonException)
             {
-                merged = [];
+                merged = []; // unreadable for good (another user or machine): start over. A passing failure propagates.
             }
 
             var before = merged.Count;
@@ -486,35 +499,46 @@ public sealed class ProfileStore : IAudioSettings
         }
     }
 
-    /// <summary>False when the profile's saved secrets can't be decrypted on this PC.</summary>
-    public bool CanReadSecrets(Profile profile)
+    /// <summary>
+    /// True when the profile's saved secrets can't be decrypted here for good (another PC, user or keychain), so they may be
+    /// cleared. False when they can be read, and when they can't be read just now (a denied keychain prompt, a locked keychain).
+    /// </summary>
+    public bool HasUnreadableSecrets(Profile profile)
     {
         try
         {
             _ = GetSecrets(profile);
-            return true;
-        }
-        catch (SourceException)
-        {
             return false;
         }
+        catch (SourceException ex)
+        {
+            return !IsUnavailableForNow(ex);
+        }
     }
+
+    /// <summary>True when <see cref="GetSecrets"/> failed only for now (a denied keychain prompt, a locked keychain).</summary>
+    public static bool IsUnavailableForNow(SourceException ex) => ex.InnerException is SecretsUnavailableException;
 
     /// <exception cref="SourceException">CredentialsNeeded when the protector can't decrypt (moved PC/user) or the profile no longer exists.</exception>
     public ProfileSecrets GetSecrets(Profile profile)
     {
+        string? m3uUrl, username, password, streamCredentials, xmltvUrl;
+        lock (_gate)
+        {
+            var stored = _file.Profiles.FirstOrDefault(p => p.Id == profile.Id)
+                ?? throw new SourceException(SyncErrorKind.CredentialsNeeded, "This source no longer exists.");
+            (m3uUrl, username, password, streamCredentials, xmltvUrl) = (stored.ProtectedM3uUrl, stored.ProtectedXtreamUsername,
+                stored.ProtectedXtreamPassword, stored.ProtectedStreamCredentials, stored.ProtectedXmltvUrl);
+        }
+
+        // Decrypted outside the lock: on macOS the first read of the keychain key can wait for the user to answer a prompt,
+        // and the UI reads the store (Active, Profiles) meanwhile.
         try
         {
-            lock (_gate)
-            {
-                var stored = _file.Profiles.FirstOrDefault(p => p.Id == profile.Id)
-                    ?? throw new SourceException(SyncErrorKind.CredentialsNeeded, "This source no longer exists.");
-                var pairs = Unprotect(stored.ProtectedStreamCredentials) is { } json
-                    ? JsonSerializer.Deserialize<List<StreamCredential>>(json, Json)
-                    : null; // null = none stored, so secrets compare equal to what was added
-                return new ProfileSecrets(Unprotect(stored.ProtectedM3uUrl), Unprotect(stored.ProtectedXtreamUsername),
-                    Unprotect(stored.ProtectedXtreamPassword), pairs, Unprotect(stored.ProtectedXmltvUrl));
-            }
+            var pairs = Unprotect(streamCredentials) is { } json
+                ? JsonSerializer.Deserialize<List<StreamCredential>>(json, Json)
+                : null; // null = none stored, so secrets compare equal to what was added
+            return new ProfileSecrets(Unprotect(m3uUrl), Unprotect(username), Unprotect(password), pairs, Unprotect(xmltvUrl));
         }
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
         {
@@ -553,6 +577,19 @@ public sealed class ProfileStore : IAudioSettings
         {
             var address = secrets.XmltvUrl.Trim();
             s.ProtectedXmltvUrl = address.Length == 0 ? null : Protect(address);
+        }
+    }
+
+    /// <summary>
+    /// Gets the protector ready before <see cref="Commit"/> takes the lock when <see cref="ApplySecrets"/> will encrypt something:
+    /// a keychain prompt is then answered while the UI can still read the store.
+    /// </summary>
+    private void PrepareFor(ProfileSecrets? secrets)
+    {
+        if (secrets is { } s && (s.M3uUrl is not null || s.XtreamUsername is not null || s.XtreamPassword is not null
+                                 || s.StreamCredentials is not null || !string.IsNullOrWhiteSpace(s.XmltvUrl)))
+        {
+            _protector.Prepare();
         }
     }
 

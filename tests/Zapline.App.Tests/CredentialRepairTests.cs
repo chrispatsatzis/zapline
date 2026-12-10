@@ -105,4 +105,58 @@ public sealed class CredentialRepairTests
             File.Delete(file);
         }
     }
+
+    /// <summary>
+    /// macOS: the first keychain prompt during Save is denied, the next one would be allowed. Renaming a file source must not
+    /// clear its stream credentials and guide address, which a refusal that holds only for now says nothing about.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task RenamingAnM3uFileSource_WhileTheKeychainRefusesForNow_KeepsItsSecrets()
+    {
+        var (lib, page, _) = await SettingsViewModelTests.Open();
+        using var _l = lib;
+        var file = Path.Combine(Path.GetTempPath(), "zapline-repair-" + Guid.NewGuid().ToString("N") + ".m3u");
+        await File.WriteAllTextAsync(file, "#EXTM3U\n");
+        try
+        {
+            var m3u = new Profile(ProfileStore.NewId(), "My file", SourceKind.M3uFile, file, null, Profile.DefaultUserAgent, LiveFormat.Ts, 24);
+            lib.Cat.Store.Add(m3u, new ProfileSecrets(null, null, null, [new StreamCredential("u", "p")], "http://guide.test/epg.xml"));
+
+            await page.RefreshAsync();
+            var row = page.Sources.Single(s => s.Id == m3u.Id);
+            row.EditCommand.Execute(null);
+            row.Editor!.Name = "Renamed file";
+            lib.Cat.Protector.DenyNext = 1;
+            await row.Editor.SaveCommand.ExecuteAsync(null);
+            Assert.Null(row.Editor?.Error);
+
+            Assert.Equal("Renamed file", lib.Cat.Store.Profiles.Single(p => p.Id == m3u.Id).Name);
+            var kept = lib.Cat.Store.GetSecrets(m3u);
+            Assert.Equal([new StreamCredential("u", "p")], kept.StreamCredentials);
+            Assert.Equal("http://guide.test/epg.xml", kept.XmltvUrl);
+            Assert.NotEqual("Saved. Enter the guide address again in Settings → Guide.", page.Message);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    /// <summary>Typed credentials are merged with the stored ones, so a refusal for now saves nothing and says why.</summary>
+    [AvaloniaFact]
+    public async Task SavingTypedCredentials_WhileTheKeychainRefusesForNow_SavesNothing()
+    {
+        var (lib, page, xtream) = await SettingsViewModelTests.Open();
+        using var _l = lib;
+        var row = page.Sources.Single(s => s.Id == xtream.Id);
+        row.EditCommand.Execute(null);
+        row.Editor!.Name = "Renamed";
+        row.Editor.Password = "new-pass";
+        lib.Cat.Protector.DenyNext = 1;
+        await row.Editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(SettingsViewModel.KeychainUnavailableText, row.Editor?.Error);
+        Assert.Equal("My Xtream", lib.Cat.Store.Profiles.Single(p => p.Id == xtream.Id).Name);
+        Assert.Equal(SettingsViewModelTests.Password, lib.Cat.Store.GetSecrets(xtream).XtreamPassword);
+    }
 }

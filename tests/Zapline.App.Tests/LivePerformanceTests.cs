@@ -40,6 +40,17 @@ public sealed class LivePerformanceTests
     /// <summary>Wall-clock budgets are judged on the median of this many runs, so one noisy run on a busy machine can't fail them.</summary>
     private const int Runs = 3;
 
+    /// <summary>
+    /// GitHub's macOS runners are shared VMs that run headless Avalonia about 2.5 times slower than an Apple silicon Mac
+    /// (20 PageDowns: a median of 2433 ms there, 980 ms on an M4), so there the budgets are three times as long. That still
+    /// catches a real regression; Windows CI and local runs keep the budgets as written.
+    /// </summary>
+    private static readonly int BudgetScale =
+        OperatingSystem.IsMacOS() && string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase) ? 3 : 1;
+
+    private static void AssertWithinBudget(long median, long budgetMs) =>
+        Assert.True(median < budgetMs * BudgetScale, $"median {median} ms, budget {budgetMs * BudgetScale} ms");
+
     private static long Median(List<long> values)
     {
         values.Sort();
@@ -113,7 +124,7 @@ public sealed class LivePerformanceTests
             return Task.FromResult(s.OpenMs);
         });
 
-        Assert.True(median < 2000, $"median {median} ms");
+        AssertWithinBudget(median, 2000);
     }
 
     [AvaloniaFact]
@@ -134,7 +145,7 @@ public sealed class LivePerformanceTests
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 750, $"median {median} ms");
+        AssertWithinBudget(median, 750);
     }
 
     [AvaloniaFact]
@@ -153,7 +164,7 @@ public sealed class LivePerformanceTests
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 500, $"median {median} ms");
+        AssertWithinBudget(median, 500);
     }
 
     [AvaloniaFact]
@@ -174,7 +185,7 @@ public sealed class LivePerformanceTests
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 300, $"median {median} ms");
+        AssertWithinBudget(median, 300);
     }
 
     [AvaloniaFact]
@@ -208,7 +219,7 @@ public sealed class LivePerformanceTests
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 2000, $"median {median} ms");
+        AssertWithinBudget(median, 2000);
     }
 
     [AvaloniaFact]
