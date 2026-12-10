@@ -194,7 +194,8 @@ jobs:
       - name: Create the draft release
         shell: pwsh
         run: |
-          $pre = if ($env:RELEASE_VERSION.Contains('-')) { @('--pre') } else { @() }
+          # @(...) keeps an array: assigned straight from the if, one item is unwrapped to a string, and @pre splats its characters.
+          $pre = @(if ($env:RELEASE_VERSION.Contains('-')) { '--pre' })
           dotnet tool run vpk -- upload github --repoUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN `
             --channel win --outputDir $env:RELEASE_DIR --tag "v$env:RELEASE_VERSION" --releaseName "Zapline $env:RELEASE_VERSION" `
             --targetCommitish $env:GITHUB_SHA @pre
