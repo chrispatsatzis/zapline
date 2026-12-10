@@ -9,26 +9,48 @@ namespace Zapline.Player.Mpv;
 /// </summary>
 public static partial class MpvLibrary
 {
+    /// <summary>The copy <see cref="TryLoad()"/> validated; <see cref="ResolveMacOS"/> hands it to the player instead of searching again.</summary>
+    private static IntPtr _validated;
+
     /// <summary>
     /// Loads libmpv the way the player will, without creating a core. Returns null on success, or why it can't be loaded:
     /// the loader's reason for each copy that failed (an Intel-only build, a missing dependency), or where none was found.
+    /// The loaded copy is kept for the player; a failure isn't, so a later call searches again.
     /// Windows checks its engine folder instead (PlaybackEngine in Zapline.App).
     /// </summary>
     [SupportedOSPlatform("macos")]
     public static string? TryLoad()
     {
         Register();
-        return TryLoad(Candidates(AppContext.BaseDirectory));
+        var error = TryLoad(Candidates(AppContext.BaseDirectory), out var handle);
+        if (error is null && Interlocked.CompareExchange(ref _validated, handle, IntPtr.Zero) != IntPtr.Zero)
+        {
+            NativeLibrary.Free(handle); // an earlier check's copy is the one the player gets: drop this reference
+        }
+
+        return error;
     }
 
+    /// <summary>Checks <paramref name="candidates"/> and releases what it loaded (tests).</summary>
     internal static string? TryLoad(IReadOnlyList<string> candidates)
+    {
+        var error = TryLoad(candidates, out var handle);
+        if (error is null)
+        {
+            NativeLibrary.Free(handle);
+        }
+
+        return error;
+    }
+
+    private static string? TryLoad(IReadOnlyList<string> candidates, out IntPtr handle)
     {
         List<string> errors = [];
         foreach (var candidate in candidates)
         {
             try
             {
-                NativeLibrary.Load(candidate); // also tries DYLD_LIBRARY_PATH, as the resolver's loads do
+                handle = NativeLibrary.Load(candidate); // also tries DYLD_LIBRARY_PATH, as the resolver's loads do
                 return null;
             }
             catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
@@ -40,6 +62,7 @@ public static partial class MpvLibrary
             }
         }
 
+        handle = IntPtr.Zero;
         return errors.Count > 0
             ? string.Join(Environment.NewLine, errors)
             : $"There is no libmpv in {string.Join(", ", candidates)}.";
@@ -73,6 +96,11 @@ public static partial class MpvLibrary
         if (libraryName != ImportName)
         {
             return IntPtr.Zero;
+        }
+
+        if (Volatile.Read(ref _validated) is var validated && validated != IntPtr.Zero)
+        {
+            return validated;
         }
 
         foreach (var candidate in Candidates(AppContext.BaseDirectory))
