@@ -10,6 +10,7 @@ using Zapline.App.Views;
 namespace Zapline.App.Tests;
 
 /// <summary>Spec §8 budgets for the Guide and for Live with guide data, at the real catalog size. Headless Skia.</summary>
+[Trait("Category", "Timing")]
 public sealed class GuidePerformanceTests
 {
     private const int RealChannels = 25_576;

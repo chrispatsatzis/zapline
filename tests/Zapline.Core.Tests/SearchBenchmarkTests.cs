@@ -8,6 +8,7 @@ namespace Zapline.Core.Tests;
 
 /// <summary>The user's scale: 57k channels, 120k movies, 12k series. Query timings are best of 3 (review I2).</summary>
 [Collection("Benchmarks")]
+[Trait("Category", "Timing")]
 public sealed class SearchBenchmarkTests(ITestOutputHelper output)
 {
     private static readonly string[] Words =

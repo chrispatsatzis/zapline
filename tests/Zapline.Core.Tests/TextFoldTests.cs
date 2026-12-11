@@ -100,6 +100,7 @@ public sealed class TextFoldTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public async Task Refold_BigCatalog_StaysFast()
     {
         using var dir = new TempDir();
