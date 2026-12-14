@@ -44,15 +44,26 @@ internal sealed class EngineFixture
 
     public static string Sha(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
-    public static byte[] BuildZip(string entry, string text)
+    public static byte[] BuildZip(string entry, string text) => BuildZip((entry, text));
+
+    public static byte[] BuildZip(params (string Entry, string Text)[] entries)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using var writer = new StreamWriter(zip.CreateEntry(entry).Open());
-            writer.Write(text);
+            foreach (var (entry, text) in entries)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(entry).Open());
+                writer.Write(text);
+            }
         }
 
         return buffer.ToArray();
     }
+
+    /// <summary>macOS's pin: a zip of dylibs installed whole (built like .github/workflows/macos-libmpv.yml's, from small texts).</summary>
+    public static EnginePin MacPin(byte[] zip) => new("libmpv", MacUrl, "libmpv-macos-arm64.zip", Sha(zip), "libmpv.2.dylib",
+        "libmpv.2.dylib", "libmpv.sha256", null, EngineArchive.Zip, WholeArchive: true);
+
+    public const string MacUrl = "https://engine.test/libmpv-macos-arm64.zip";
 }

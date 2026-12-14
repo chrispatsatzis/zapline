@@ -6,8 +6,8 @@
 #
 # The app carries its own .NET runtime and is ad-hoc signed, not notarized: the first time, a copy downloaded from the
 # internet opens only after Open Anyway in System Settings > Privacy & Security. It needs macOS 15 or later, as .NET 10 does.
-# Like the Windows packages, it doesn't contain libmpv. Zapline loads Homebrew's (brew install mpv) and shows an alert at
-# launch when there is none.
+# Like the Windows packages, it doesn't contain libmpv: on Apple silicon, Zapline downloads the build lib/libmpv.lock.json pins
+# (macosArm64) on first start. Without that pin it loads Homebrew's (brew install mpv) and shows an alert at launch when there is none.
 set -euo pipefail
 
 VERSION="${1:?usage: scripts/package-macos.sh <version> [osx-arm64|osx-x64]}"

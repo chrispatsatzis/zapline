@@ -41,8 +41,49 @@ public sealed class EngineLockTests
         Assert.Throws<FormatException>(() => EngineLock.Parse(Lock(url, file, sha)));
 
     [Fact]
+    public void RepoLock_MacPin_IsAWholeArchiveFromThisRepositorysReleases()
+    {
+        var pins = EngineLock.Parse(File.ReadAllText(RepoFiles.Path("lib/libmpv.lock.json")));
+
+        if (pins.MacArm64 is { } mac) // absent until .github/workflows/macos-libmpv.yml has published one
+        {
+            Assert.True(mac.WholeArchive);
+            Assert.StartsWith("https://github.com/chrispatsatzis/zapline/releases/download/libmpv-macos-", mac.Url);
+        }
+    }
+
+    [Fact]
+    public void MacPin_IsAWholeArchiveZip_OutsideWindowsPins()
+    {
+        var pins = EngineLock.Parse(MacLock("https://e.test/libmpv-macos-arm64.zip", "libmpv-macos-arm64.zip"));
+
+        var mac = Assert.IsType<EnginePin>(pins.MacArm64);
+        Assert.True(mac.WholeArchive);
+        Assert.Equal(EngineArchive.Zip, mac.Archive);
+        Assert.Equal("libmpv.2.dylib", mac.Entry);
+        Assert.Equal("libmpv.2.dylib", mac.DllName);
+        Assert.Equal("libmpv.sha256", mac.StampName);
+        Assert.Equal([pins.Libmpv, pins.VulkanLoader], pins.Pins);
+        Assert.Null(EngineLock.Parse(Lock("https://e.test/a.7z")).MacArm64);
+    }
+
+    [Theory]
+    [InlineData("https://e.test/libmpv.7z", "libmpv.7z")]  // not a zip
+    [InlineData("http://e.test/libmpv.zip", "libmpv.zip")] // plain http off the machine
+    public void MalformedMacPin_IsRejected(string url, string file) =>
+        Assert.Throws<FormatException>(() => EngineLock.Parse(MacLock(url, file)));
+
+    [Fact]
     public void MissingVulkanLoader_IsRejected() =>
         Assert.Throws<FormatException>(() => EngineLock.Parse($$"""{"url":"https://e.test/a.7z","file":"a.7z","sha256":"{{Sha}}"}"""));
+
+    [Fact]
+    public void MacPin_WithAnotherEntry_IsRejected() =>
+        Assert.Throws<FormatException>(() => EngineLock.Parse(MacLock("https://e.test/libmpv.zip", "libmpv.zip", ""","entry":"libmpv.dylib" """)));
+
+    private static string MacLock(string url, string file, string extra = "") =>
+        Lock("https://e.test/a.7z").TrimEnd()[..^1]
+        + $$$""","macosArm64":{"url":"{{{url}}}","file":"{{{file}}}","sha256":"{{{Sha}}}"{{{extra}}}}}""";
 
     internal static string Lock(string url, string file = "libmpv.7z", string sha = Sha) => $$$"""
         {"url":"{{{url}}}","file":"{{{file}}}","sha256":"{{{sha}}}",

@@ -7,7 +7,9 @@ namespace Zapline.Core.Engine;
 /// </summary>
 public static class EngineState
 {
-    public static bool IsInstalled(string engineDirectory, EngineLock pins) => pins.Pins.All(p => IsInstalled(engineDirectory, p));
+    public static bool IsInstalled(string engineDirectory, EngineLock pins) => IsInstalled(engineDirectory, pins.Pins);
+
+    public static bool IsInstalled(string engineDirectory, IReadOnlyList<EnginePin> pins) => pins.All(p => IsInstalled(engineDirectory, p));
 
     public static bool IsInstalled(string engineDirectory, EnginePin pin) =>
         File.Exists(Path.Combine(engineDirectory, pin.DllName)) && StampMatches(Path.Combine(engineDirectory, pin.StampName), pin);
@@ -28,9 +30,12 @@ public static class EngineState
     /// D4: the engine is there but Windows can't load it. Forgetting the stamps makes the next install replace every DLL.
     /// Never throws for file errors (a missing folder included).
     /// </summary>
-    public static void Reset(string engineDirectory, EngineLock pins)
+    public static void Reset(string engineDirectory, EngineLock pins) => Reset(engineDirectory, pins.Pins);
+
+    /// <inheritdoc cref="Reset(string, EngineLock)"/>
+    public static void Reset(string engineDirectory, IReadOnlyList<EnginePin> pins)
     {
-        foreach (var pin in pins.Pins)
+        foreach (var pin in pins)
         {
             try
             {

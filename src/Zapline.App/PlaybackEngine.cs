@@ -7,11 +7,14 @@ namespace Zapline.App;
 /// Spec §9: the playback engine of this process: where it lives, its pins, and whether it is ready. Prepared once, on the
 /// <see cref="App.BeginPlayerCreation"/> pool thread, before any mpv call. Packaged builds bind libmpv's loader to the engine
 /// folder, move a preview.3 engine out of current\ (D13) and check the stamps. Dev, CI and plain publish folders are always
-/// ready: the DLLs are next to the exe, as before M5.
+/// ready: the DLLs are next to the exe, as before M5. Zapline.app prepares its own (<see cref="MacPlaybackEngine.Prepare()"/>).
 /// </summary>
 internal sealed record PlaybackEngine(EngineLocation Location, EngineLock Lock, bool IsReady)
 {
     public const string LockResource = "Zapline.libmpv.lock.json";
+
+    /// <summary>What the first-run window installs: Windows' pins, or macOS's zip.</summary>
+    public IReadOnlyList<EnginePin> Pins { get; init; } = Lock.Pins;
 
     public static PlaybackEngine Prepare(string appDirectory) => Prepare(appDirectory, LoadLock(), MpvLibrary.UseDirectory);
 

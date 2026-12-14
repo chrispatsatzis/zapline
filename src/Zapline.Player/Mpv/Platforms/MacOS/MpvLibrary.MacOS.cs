@@ -4,7 +4,8 @@ using System.Runtime.Versioning;
 namespace Zapline.Player.Mpv;
 
 /// <summary>
-/// macOS: the library has another file name (libmpv.2.dylib), so the import name is resolved here: the app folder first, then the
+/// macOS: the library has another file name (libmpv.2.dylib), so the import name is resolved here. Zapline.app binds its engine
+/// folder (<see cref="UseDirectory"/>) and loads only the copy there, like Windows; otherwise the app folder comes first, then the
 /// bundle's Frameworks folder, then the usual package-manager locations.
 /// </summary>
 public static partial class MpvLibrary
@@ -22,7 +23,7 @@ public static partial class MpvLibrary
     public static string? TryLoad()
     {
         Register();
-        var error = TryLoad(Candidates(AppContext.BaseDirectory), out var handle);
+        var error = TryLoad(Candidates(AppContext.BaseDirectory, EngineDirectory), out var handle);
         if (error is null && Interlocked.CompareExchange(ref _validated, handle, IntPtr.Zero) != IntPtr.Zero)
         {
             NativeLibrary.Free(handle); // an earlier check's copy is the one the player gets: drop this reference
@@ -70,13 +71,20 @@ public static partial class MpvLibrary
 
     /// <summary>
     /// Where libmpv is looked for on macOS, in order; empty elsewhere (default probing). Absolute paths only: dyld looks for a
-    /// bare file name in the current directory too, so another folder's dylib could be loaded.
+    /// bare file name in the current directory too, so another folder's dylib could be loaded. A bound engine folder is the only
+    /// candidate: Zapline.app never falls back to Homebrew's libmpv. dyld still honours DYLD_LIBRARY_PATH for it (the app isn't
+    /// hardened-runtime), which only someone who already controls the process's environment can set.
     /// </summary>
-    internal static IReadOnlyList<string> Candidates(string appDirectory)
+    internal static IReadOnlyList<string> Candidates(string appDirectory, string? engineDirectory = null)
     {
         if (OperatingSystem.IsMacOS())
         {
             const string file = "libmpv.2.dylib";
+            if (engineDirectory is not null)
+            {
+                return [Path.Combine(engineDirectory, file)];
+            }
+
             return
             [
                 Path.Combine(appDirectory, file),
@@ -103,7 +111,7 @@ public static partial class MpvLibrary
             return validated;
         }
 
-        foreach (var candidate in Candidates(AppContext.BaseDirectory))
+        foreach (var candidate in Candidates(AppContext.BaseDirectory, EngineDirectory))
         {
             if (NativeLibrary.TryLoad(candidate, out var handle))
             {

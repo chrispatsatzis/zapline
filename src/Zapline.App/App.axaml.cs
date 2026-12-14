@@ -149,8 +149,13 @@ public sealed partial class App : Application
 
     private static PlayerStart StartPlayer()
     {
-        return OperatingSystem.IsWindows()
-            ? StartWindowsPlayer()
+        if (OperatingSystem.IsWindows())
+        {
+            return StartWindowsPlayer();
+        }
+
+        return OperatingSystem.IsMacOS()
+            ? StartMacPlayer()
             : new PlayerStart(null, new PlayerService(PlayerOptions()), null);
     }
 

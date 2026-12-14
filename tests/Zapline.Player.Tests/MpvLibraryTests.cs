@@ -40,6 +40,15 @@ public sealed class MpvLibraryTests
     }
 
     [Fact]
+    public void MacOS_ABoundEngineFolder_IsTheOnlyPlace()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS search order");
+        const string engine = "/Users/u/Library/Application Support/Zapline/engine";
+
+        Assert.Equal([engine + "/libmpv.2.dylib"], MpvLibrary.Candidates("/Applications/Zapline.app/Contents/MacOS/", engine));
+    }
+
+    [Fact]
     public void Windows_KeepsTheDefaultProbing()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows search order");

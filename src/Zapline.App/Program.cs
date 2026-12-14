@@ -42,7 +42,8 @@ internal static partial class Program
 
         try
         {
-            if (OperatingSystem.IsMacOS() && !MacPlaybackEngine.EnsureLoadable())
+            // Zapline.app with its own engine shows the first-run window instead (spec §9); Homebrew's libmpv gets the alert.
+            if (OperatingSystem.IsMacOS() && !MacPlaybackEngine.UsesEngineFolder() && !MacPlaybackEngine.EnsureLoadable())
             {
                 return 1;
             }

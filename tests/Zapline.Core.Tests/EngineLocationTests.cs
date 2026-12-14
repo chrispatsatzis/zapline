@@ -38,4 +38,26 @@ public sealed class EngineLocationTests
         Assert.False(location.IsPackaged);
         Assert.Equal(app, location.Directory);
     }
+
+    [Fact]
+    public void MacApp_UsesEngineInTheDataFolder()
+    {
+        const string data = "/Users/u/Library/Application Support/Zapline";
+
+        var location = EngineLocation.ResolveMacOS("/Applications/Zapline.app/Contents/MacOS/", data);
+
+        Assert.True(location.IsPackaged);
+        Assert.Equal(Path.Combine(data, "engine"), location.Directory);
+    }
+
+    [Theory]
+    [InlineData("/repo/src/Zapline.App/bin/Release/net10.0")] // dotnet run, the tests
+    [InlineData("/tmp/Zapline/Contents/MacOS")]                // the layout, but not inside a .app
+    public void MacSourceBuild_UsesTheAppFolder(string app)
+    {
+        var location = EngineLocation.ResolveMacOS(app, "/data");
+
+        Assert.False(location.IsPackaged);
+        Assert.Equal(Path.GetFullPath(app), location.Directory);
+    }
 }

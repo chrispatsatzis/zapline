@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Zapline.Core.Engine;
 
 namespace Zapline.App.Tests;
@@ -48,6 +50,7 @@ public sealed class PlaybackEngineTests
         var first = PlaybackEngine.Prepare(app, Pins, d => bound = d);
         Assert.Equal(Path.Combine(root, "engine"), bound);
         Assert.False(first.IsReady);
+        Assert.Equal(Pins.Pins, first.Pins);
 
         // A preview.3 install: the DLLs and stamps sit in current\ and move into engine\.
         foreach (var pin in Pins.Pins)
@@ -58,5 +61,36 @@ public sealed class PlaybackEngineTests
 
         Assert.True(PlaybackEngine.Prepare(app, Pins, _ => { }).IsReady);
         Assert.False(File.Exists(Path.Combine(app, "libmpv-2.dll")));
+    }
+
+    [Fact]
+    [SupportedOSPlatform("macos")]
+    public void MacApp_BindsTheDataFoldersEngine_OnlyWithAPin_OnAppleSilicon()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS engine");
+        var data = TempDir();
+        var app = Directory.CreateDirectory(Path.Combine(TempDir(), "Zapline.app", "Contents", "MacOS")).FullName;
+        var dev = Directory.CreateDirectory(Path.Combine(TempDir(), "net10.0")).FullName;
+        var mac = new EnginePin("libmpv", "https://e.test/m.zip", "m.zip", new string('c', 64), "libmpv.2.dylib", "libmpv.2.dylib",
+            "libmpv.sha256", null, EngineArchive.Zip, WholeArchive: true);
+        var pinned = Pins with { MacArm64 = mac };
+        string? bound = null;
+
+        Assert.Null(MacPlaybackEngine.Prepare(app, data, Pins with { MacArm64 = null }, Architecture.Arm64, d => bound = d));
+        Assert.Null(MacPlaybackEngine.Prepare(app, data, pinned, Architecture.X64, d => bound = d));
+        Assert.Null(MacPlaybackEngine.Prepare(dev, data, pinned, Architecture.Arm64, d => bound = d));
+        Assert.Null(bound);
+
+        var engine = MacPlaybackEngine.Prepare(app, data, pinned, Architecture.Arm64, d => bound = d);
+        var folder = Path.Combine(data, "engine");
+        Assert.NotNull(engine);
+        Assert.Equal(folder, bound);
+        Assert.False(engine.IsReady);
+        Assert.Equal([mac], engine.Pins);
+
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "libmpv.2.dylib"), "x");
+        File.WriteAllText(Path.Combine(folder, "libmpv.sha256"), mac.Sha256);
+        Assert.True(MacPlaybackEngine.Prepare(app, data, pinned, Architecture.Arm64, _ => { })!.IsReady);
     }
 }

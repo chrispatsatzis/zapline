@@ -11,6 +11,9 @@ public sealed record EngineLocation(string Directory, bool IsPackaged)
     public const string LibmpvFile = "libmpv-2.dll";
     public const string VulkanFile = "vulkan-1.dll";
 
+    /// <summary>macOS's libmpv; the dylibs it links sit next to it.</summary>
+    public const string MacLibmpvFile = "libmpv.2.dylib";
+
     /// <summary>D1.</summary>
     public const string FolderName = "engine";
 
@@ -23,6 +26,22 @@ public sealed record EngineLocation(string Directory, bool IsPackaged)
             && File.Exists(Path.Combine(packageRoot, "Update.exe"));
         return packaged
             ? new EngineLocation(Path.Combine(packageRoot!, FolderName), IsPackaged: true)
+            : new EngineLocation(app, IsPackaged: false);
+    }
+
+    /// <summary>
+    /// macOS: Zapline.app (an app folder at <c>Zapline.app/Contents/MacOS</c>) keeps its engine in <c>{dataRoot}/engine</c>, outside
+    /// the signed bundle. Anything else (dev, CI, a plain <c>dotnet publish</c> folder) isn't packaged and uses Homebrew's libmpv.
+    /// </summary>
+    public static EngineLocation ResolveMacOS(string appDirectory, string dataRoot)
+    {
+        var app = Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDirectory));
+        var contents = Path.GetDirectoryName(app);
+        var bundle = contents is null ? null : Path.GetDirectoryName(contents);
+        var packaged = Path.GetFileName(app) == "MacOS" && Path.GetFileName(contents) == "Contents"
+            && bundle is not null && bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase);
+        return packaged
+            ? new EngineLocation(Path.Combine(dataRoot, FolderName), IsPackaged: true)
             : new EngineLocation(app, IsPackaged: false);
     }
 }

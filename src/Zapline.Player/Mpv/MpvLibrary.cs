@@ -10,7 +10,8 @@ namespace Zapline.Player.Mpv;
 /// import of <c>vulkan-1.dll</c> resolves from the same folder before System32, and <c>LOAD_LIBRARY_SEARCH_DEFAULT_DIRS</c> keeps
 /// the exe folder and System32 for everything else. <c>libEGL.dll</c> (the ANGLE forwarder) is loaded by mpv by name at run time,
 /// with the normal search order, which starts at the exe folder where it lives. On macOS the file is called libmpv.2.dylib, so
-/// the resolver is always installed there and looks where Platforms/MacOS/MpvLibrary.MacOS.cs lists.
+/// the resolver is always installed there and looks where Platforms/MacOS/MpvLibrary.MacOS.cs lists: only the engine folder
+/// once Zapline.app has bound one.
 /// </summary>
 public static partial class MpvLibrary
 {
@@ -73,7 +74,7 @@ public static partial class MpvLibrary
 
     private static IntPtr Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
     {
-        if (PathFor(libraryName, EngineDirectory) is { } path)
+        if (!OperatingSystem.IsMacOS() && PathFor(libraryName, EngineDirectory) is { } path)
         {
             return Load(path);
         }

@@ -17,14 +17,20 @@ public sealed partial class App
     }
 
     /// <summary>
-    /// Creates the player. In a packaged build a libmpv that Windows can't load becomes <see cref="PlayerStart.LoadError"/> (D4);
-    /// in dev, CI and plain publish folders every failure surfaces as before.
+    /// Creates the player. In a packaged build (and Zapline.app) a libmpv that can't be loaded becomes
+    /// <see cref="PlayerStart.LoadError"/> (D4); in dev, CI and plain publish folders every failure surfaces as before.
     /// </summary>
     private static PlayerStart TryCreatePlayer(PlaybackEngine engine)
     {
         if (!engine.Location.IsPackaged)
         {
             return new PlayerStart(engine, new PlayerService(PlayerOptions()), null);
+        }
+
+        // macOS: dyld's own reason (a damaged or missing dylib) for the log; the runtime's fallback message lists only its probing.
+        if (OperatingSystem.IsMacOS() && Zapline.Player.Mpv.MpvLibrary.TryLoad() is { } error)
+        {
+            return new PlayerStart(engine, null, new DllNotFoundException(error));
         }
 
         try
@@ -44,7 +50,7 @@ public sealed partial class App
     /// </summary>
     private static EngineSetupWindow ShowEngineSetup(IClassicDesktopStyleApplicationLifetime desktop, AppPaths paths, PlayerStart start)
     {
-        var engine = start.Engine ?? throw new InvalidOperationException("Windows engine setup requires an engine location.");
+        var engine = start.Engine ?? throw new InvalidOperationException("Engine setup requires an engine location.");
         var replaceFiles = start.LoadError is not null; // D4: present but unloadable, so the next install replaces every DLL
         if (start.LoadError is { } error)
         {
@@ -59,12 +65,13 @@ public sealed partial class App
             {
                 if (replaceFiles)
                 {
-                    EngineState.Reset(engine.Location.Directory, engine.Lock);
+                    EngineState.Reset(engine.Location.Directory, engine.Pins);
                 }
 
-                await installer.InstallAsync(engine.Location.Directory, engine.Lock, progress, ct).ConfigureAwait(false);
+                await installer.InstallAsync(engine.Location.Directory, engine.Pins, progress, ct).ConfigureAwait(false);
             }, ct),
-            () => Launcher.OpenFolder(paths.Logs));
+            () => Launcher.OpenFolder(paths.Logs),
+            macOS: OperatingSystem.IsMacOS());
         var window = new EngineSetupWindow { DataContext = vm };
         var closed = false;
         window.Closed += (_, _) =>
