@@ -1,0 +1,121 @@
+name: macOS libmpv build
+
+# libmpv for Apple silicon, built from source with IINA's deps-buildscripts (scripts/macos/build-libmpv.sh pins the commit).
+# Started by hand on main with "publish", it also creates the release that Zapline for macOS downloads on first start: pin it in
+# lib/libmpv.lock.json under macosArm64 (the run summary has the entry).
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the zip as a GitHub release (main only)
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/macos/build-libmpv.sh'
+      - '.github/workflows/macos-libmpv.yml'
+  pull_request:
+    paths:
+      - 'scripts/macos/build-libmpv.sh'
+      - '.github/workflows/macos-libmpv.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-arm64:
+    runs-on: macos-latest # macos-26-arm64 today; the explicit macos-26 label went unassigned for 15 minutes
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_REQUIRE_TAP_TRUST: 1 # as in IINA's build.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        run: brew install nasm meson autoconf automake libtool cmake
+
+      - name: Build libmpv
+        run: scripts/macos/build-libmpv.sh "$RUNNER_TEMP/iina-deps"
+
+      - name: Pack
+        run: |
+          WORK="$RUNNER_TEMP/iina-deps"
+          mkdir -p dist
+          # Only the dylibs: no AppleDouble (._*) entries, which Zapline's installer would refuse.
+          ditto -c -k --norsrc --noextattr --noqtn --noacl "$WORK/output/arm64" dist/libmpv-macos-arm64.zip
+          if zipinfo -1 dist/libmpv-macos-arm64.zip | grep -vqE '^[A-Za-z0-9_+-][A-Za-z0-9._+-]*\.dylib$'; then
+            echo "::error::The zip holds more than top-level dylibs"; exit 1
+          fi
+          (cd dist && shasum -a 256 libmpv-macos-arm64.zip > libmpv-macos-arm64.zip.sha256)
+          {
+            echo "# Built from https://github.com/iina/deps-buildscripts/tree/$(git -C "$WORK" rev-parse HEAD)"
+            echo "# by https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID; every upstream source and its SHA-256:"
+            cat "$WORK/versions.env"
+          } > dist/libmpv-macos-arm64-sources.txt
+          source "$WORK/versions.env"
+          {
+            echo "| | |"
+            echo "|---|---|"
+            echo "| deps-buildscripts | \`$(git -C "$WORK" rev-parse HEAD)\` |"
+            echo "| mpv | $MPV_VERSION |"
+            echo "| FFmpeg | $FFMPEG_VERSION |"
+            echo "| dylibs | $(ls "$WORK"/output/arm64/*.dylib | wc -l | tr -d ' '), $(du -sh "$WORK/output/arm64" | awk '{print $1}') |"
+            echo "| libmpv-macos-arm64.zip SHA-256 | \`$(cut -d' ' -f1 dist/libmpv-macos-arm64.zip.sha256)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libmpv-macos-arm64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build-arm64
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the only write in this workflow: the release and its assets
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-macos-arm64
+          path: dist
+
+      # A prerelease never becomes the repository's Latest release, and Velopack skips releases without releases.win.json.
+      # Velopack reads only the 10 newest releases, so keep these rare: one per deps-buildscripts bump.
+      - name: Create the release
+        run: |
+          tag="libmpv-macos-$(date -u +%Y%m%d)-$GITHUB_RUN_NUMBER"
+          sha="$(cut -d' ' -f1 dist/libmpv-macos-arm64.zip.sha256)"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/libmpv-macos-arm64.zip"
+          printf '%s\n' \
+            "libmpv and its dependencies for Zapline on Apple silicon, built from source by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID." \
+            "" \
+            "libmpv-macos-arm64-sources.txt names the deps-buildscripts commit and every upstream source with its SHA-256. FFmpeg is built with --enable-gpl --enable-version3." \
+            "" \
+            "libmpv-macos-arm64.zip SHA-256: \`$sha\`" > notes.md
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "libmpv for macOS ($tag)" --notes-file notes.md \
+            dist/libmpv-macos-arm64.zip dist/libmpv-macos-arm64.zip.sha256 dist/libmpv-macos-arm64-sources.txt
+          {
+            echo "Pin it in lib/libmpv.lock.json:"
+            echo '```json'
+            echo "\"macosArm64\": {"
+            echo "  \"url\": \"$url\","
+            echo "  \"file\": \"libmpv-macos-arm64.zip\","
+            echo "  \"sha256\": \"$sha\""
+            echo "}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
