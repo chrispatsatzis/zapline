@@ -43,7 +43,8 @@ public sealed class LivePerformanceTests
     /// <summary>
     /// GitHub's macOS runners are shared VMs that run headless Avalonia about 2.5 times slower than an Apple silicon Mac
     /// (20 PageDowns: a median of 2433 ms there, 980 ms on an M4), so there the budgets are three times as long. That still
-    /// catches a real regression; Windows CI and local runs keep the budgets as written.
+    /// catches a real regression; Windows CI and local runs keep the budgets as written. The preview debounce is scaled too:
+    /// a single PageDown can take longer than 300 ms there, and the row it stopped on is then previewed mid-burst.
     /// </summary>
     private static readonly int BudgetScale =
         OperatingSystem.IsMacOS() && string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase) ? 3 : 1;
@@ -93,7 +94,7 @@ public sealed class LivePerformanceTests
     private static async Task<Session> OpenAsync(TestCatalog cat, bool ownsCatalog)
     {
         var player = new FakePlayer();
-        var timings = new LiveTimings(TimeSpan.Zero, TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(300),
+        var timings = new LiveTimings(TimeSpan.Zero, TimeSpan.FromMilliseconds(300 * BudgetScale), TimeSpan.FromMilliseconds(300),
             TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5));
         var shell = new ShellViewModel(cat.Store, cat.Sync, new PlayerViewModel(player, null), TestHttp.Client(), TimeProvider.System, timings);
         var window = new MainWindow { DataContext = shell, Width = 1360, Height = 820 };
@@ -215,7 +216,7 @@ public sealed class LivePerformanceTests
             Log($"20x PageDown: {sw.ElapsedMilliseconds} ms, selected row {s.Live.SelectedChannel?.Index}, realized {Realized(s.List)}");
             Assert.True(s.Live.SelectedChannel?.Index > 100, $"selected {s.Live.SelectedChannel?.Index}");
             Assert.InRange(Realized(s.List), 1, MaxRealized);
-            Assert.Single(s.Player.Loads); // the 300 ms preview debounce: only where the burst stopped loads
+            Assert.Single(s.Player.Loads); // the preview debounce: only where the burst stopped loads
             return sw.ElapsedMilliseconds;
         });
 
