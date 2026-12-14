@@ -1,0 +1,62 @@
+name: macOS libmpv build
+
+# libmpv for Apple silicon, built from source with IINA's deps-buildscripts (scripts/macos/build-libmpv.sh pins the commit).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/macos/build-libmpv.sh'
+      - '.github/workflows/macos-libmpv.yml'
+  pull_request:
+    paths:
+      - 'scripts/macos/build-libmpv.sh'
+      - '.github/workflows/macos-libmpv.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-arm64:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_REQUIRE_TAP_TRUST: 1 # as in IINA's build.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        run: brew install nasm meson autoconf automake libtool cmake
+
+      - name: Build libmpv
+        run: scripts/macos/build-libmpv.sh "$RUNNER_TEMP/iina-deps"
+
+      - name: Pack
+        run: |
+          WORK="$RUNNER_TEMP/iina-deps"
+          mkdir -p dist
+          ditto -c -k "$WORK/output/arm64" dist/libmpv-macos-arm64.zip
+          (cd dist && shasum -a 256 libmpv-macos-arm64.zip > libmpv-macos-arm64.zip.sha256)
+          source "$WORK/versions.env"
+          {
+            echo "| | |"
+            echo "|---|---|"
+            echo "| deps-buildscripts | \`$(git -C "$WORK" rev-parse HEAD)\` |"
+            echo "| mpv | $MPV_VERSION |"
+            echo "| FFmpeg | $FFMPEG_VERSION |"
+            echo "| dylibs | $(ls "$WORK"/output/arm64/*.dylib | wc -l | tr -d ' '), $(du -sh "$WORK/output/arm64" | awk '{print $1}') |"
+            echo "| libmpv-macos-arm64.zip SHA-256 | \`$(cut -d' ' -f1 dist/libmpv-macos-arm64.zip.sha256)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libmpv-macos-arm64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
