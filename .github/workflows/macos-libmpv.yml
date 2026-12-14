@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build-arm64:
-    runs-on: macos-26
+    runs-on: macos-latest # macos-26-arm64 today; the explicit macos-26 label went unassigned for 15 minutes
     timeout-minutes: 60
     env:
       HOMEBREW_NO_REQUIRE_TAP_TRUST: 1 # as in IINA's build.yml
