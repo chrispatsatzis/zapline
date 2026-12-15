@@ -98,7 +98,8 @@ internal sealed class CastPlayer : IPlayer
         if (previous is not null)
             await previous.DisposeAsync();
         cancellation.ThrowIfCancellationRequested();
-        var replacement = await CastRelay.OpenAsync(connection.LocalAddress, Device!.Address, request, cancellation);
+        var receiver = Device!.Address;
+        var replacement = await Task.Run(() => CastRelay.OpenAsync(connection.LocalAddress, receiver, request, cancellation), cancellation);
         if (cancellation.IsCancellationRequested)
         {
             await replacement.DisposeAsync();

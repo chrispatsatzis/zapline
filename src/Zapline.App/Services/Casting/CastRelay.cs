@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using Zapline.Player;
 
 namespace Zapline.App.Services.Casting;
@@ -58,14 +57,13 @@ internal sealed partial class CastRelay : IAsyncDisposable
             throw new NotSupportedException("This format cannot be cast directly.");
         var source = new Uri(request.CastUrl ?? request.Url);
         var contentType = ContentTypeForPath(source) ?? Hls;
-        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+        // This embedded server has no appsettings files or configuration reload watchers.
+        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions
         {
             Args = [],
             ApplicationName = typeof(CastRelay).Assembly.GetName().Name!,
         });
-        builder.Configuration.Sources.Clear();
-        builder.Logging.ClearProviders(); // Request logging could include session URLs.
-        builder.WebHost.ConfigureKestrel(options =>
+        builder.WebHost.UseKestrelCore().ConfigureKestrel(options =>
         {
             options.AddServerHeader = false;
             options.Limits.MaxConcurrentConnections = 32;
