@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Zapline.App.Services;
+using Zapline.App.Services.Casting;
 using Zapline.App.Spike;
 using Zapline.App.ViewModels;
 using Zapline.App.Views;
@@ -61,7 +62,8 @@ public sealed partial class App : Application
         var sync = new SyncService(store, paths, catalogHttp, TimeProvider.System);
 
         player.SetEvenFilmTiming(store.Playback.EvenFilmTiming); // queued on the worker; a plain property of the player, not an mpv option
-        var playerVm = new PlayerViewModel(player, player.Mpv, store);
+        var castPlayer = OperatingSystem.IsWindows() && Spike is null ? new CastPlayer(player) : null;
+        var playerVm = new PlayerViewModel((IPlayer?)castPlayer ?? player, player.Mpv, store);
         playerVm.OpenLogsFolder = () => Launcher.OpenFolder(paths.Logs); // D10's card
         var updates = new UpdatesViewModel(VelopackUpdater.Create, store, TimeProvider.System, QuietCheckDelay(), Launcher.OpenUrl);
         var shell = new ShellViewModel(store, sync, playerVm, http, TimeProvider.System, updates: updates);
@@ -71,7 +73,7 @@ public sealed partial class App : Application
         window.Closing += async (_, e) =>
         {
             var pending = updates.PendingCloseWork;
-            if (pending.IsCompleted)
+            if (pending.IsCompleted && castPlayer?.Device is null)
             {
                 return;
             }
@@ -84,6 +86,8 @@ public sealed partial class App : Application
 
             savingOnClose = true;
             await pending;
+            if (castPlayer is not null)
+                await castPlayer.EndAsync(resumeLocal: false);
             savingOnClose = false;
             window.Close();
         };
@@ -94,7 +98,7 @@ public sealed partial class App : Application
         {
             shell.FlushVod(TimeSpan.FromSeconds(2)); // the last resume point, off the UI thread, bounded
             playerVm.FlushAudioSettings();
-            player.Dispose();
+            ((IPlayer?)castPlayer ?? player).Dispose();
             // After the player (M1's order). The shell first: it stops the sync and the timers the service serves.
             shell.Dispose();
             sync.Dispose(); // closes every profile database: a clean WAL checkpoint

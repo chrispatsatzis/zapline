@@ -98,6 +98,7 @@
           <ToggleButton Classes="star" IsChecked="{Binding Live.IsDetailFavorite, Mode=OneWay, FallbackValue=False}"
                         Command="{Binding Live.ToggleDetailFavoriteCommand, FallbackValue={x:Null}}" ToolTip.Tip="Favorite (S)" AutomationProperties.Name="Favorite" />
           <Button Classes="icon" x:Name="AspectButton" Content="&#xE799;" Command="{Binding Player.CycleAspectCommand}" ToolTip.Tip="Aspect ratio (A)" AutomationProperties.Name="Aspect ratio" />
+          <views:CastButton x:Name="CastMenu" DataContext="{Binding Player}" />
           <Button Classes="icon" x:Name="FullscreenButton" Command="{Binding Player.ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)" AutomationProperties.Name="Toggle fullscreen">
             <Panel>
               <TextBlock Classes="icon" Text="{StaticResource IconFullScreen}" IsVisible="{Binding !Player.IsFullscreen}" />

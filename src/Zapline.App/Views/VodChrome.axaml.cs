@@ -43,7 +43,7 @@ public sealed partial class VodChrome : UserControl
 
     private void SetChromeVisible(bool visible)
     {
-        if (Shell?.Player is { IsPaused: true } or { IsEnded: true } || SeekBar.IsPointerOver || TracksButton.Flyout?.IsOpen == true)
+        if (Shell?.Player is { IsPaused: true } or { IsEnded: true } || SeekBar.IsPointerOver || TracksButton.Flyout?.IsOpen == true || CastMenu.IsFlyoutOpen)
         {
             visible = true;
         }
