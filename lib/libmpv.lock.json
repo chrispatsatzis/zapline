@@ -16,5 +16,10 @@
     "license": "Apache-2.0",
     "source": "https://github.com/KhronosGroup/Vulkan-Loader (official Windows runtime build from LunarG, https://vulkan.lunarg.com/sdk/home)",
     "why": "libmpv-2.dll hard-imports vulkan-1.dll; machines without a Vulkan driver (VMs, RDP, CI) lack it"
+  },
+  "macosArm64": {
+    "url": "https://github.com/chrispatsatzis/zapline/releases/download/libmpv-macos-20261215-9/libmpv-macos-arm64.zip",
+    "file": "libmpv-macos-arm64.zip",
+    "sha256": "55203448c8fd34377d0b8e2bfbba6a73e66ba4ea49205d3b60b77b7d266b9a5c"
   }
 }
