@@ -48,7 +48,11 @@ Pick a channel to see it play beside the list, then go fullscreen when you find 
 
 **Usage.** Zapline is a player. It includes no channels, playlists, or subscriptions. Use it with streams you’re authorized to watch. The screenshots use a demo playlist.
 
-**Cast to TV.** On Windows, start playback and choose **Cast** in the player controls. Pick a Google Cast-enabled TV on the same local network. If Windows Firewall prompts you, allow Zapline on private networks. Choose **Play on PC** from the Cast menu to return playback to the computer. Cast works with compatible HLS, MP4, and WebM streams. Xtream live channels use the provider's HLS feed for Cast, even when local playback uses TS.
+### Cast to your TV
+
+Start playing a channel, movie, or episode. Choose **Cast** in the player controls and pick a Chromecast or Google Cast-enabled TV on the same network. If Windows Firewall prompts you, allow Zapline on private networks. Keep the PC awake while you watch. To switch back, open the Cast menu and choose **Play on PC**.
+
+Your TV needs to support the stream's codecs. Zapline can cast compatible HLS, MP4, and WebM streams. For Xtream live channels, your provider needs to offer HLS.
 
 ### Why isn't libmpv included?
 
