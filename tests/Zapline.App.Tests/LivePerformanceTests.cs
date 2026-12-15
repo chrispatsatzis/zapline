@@ -15,6 +15,7 @@ namespace Zapline.App.Tests;
 /// UI budgets at the real catalog size (25,576 channels in 462 groups, the europe.m3u shape). Headless Skia, so the
 /// timings bound layout, binding and DB cost, not GPU cost. Each test prints its numbers for the review record.
 /// </summary>
+[Trait("Category", "Timing")]
 public sealed class LivePerformanceTests
 {
     private const int RealChannels = 25_576;

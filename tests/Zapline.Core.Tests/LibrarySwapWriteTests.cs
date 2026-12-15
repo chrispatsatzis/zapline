@@ -10,6 +10,7 @@ namespace Zapline.Core.Tests;
 /// swap all run in short writes, so a user write (a favorite) gets through during the whole commit.
 /// </summary>
 [Collection("Benchmarks")]
+[Trait("Category", "Timing")]
 public sealed class LibrarySwapWriteTests
 {
     private static void Log(string line) => TestContext.Current.TestOutputHelper?.WriteLine(line);

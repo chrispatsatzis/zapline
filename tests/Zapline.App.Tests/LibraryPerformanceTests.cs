@@ -10,6 +10,7 @@ namespace Zapline.App.Tests;
 
 /// <summary>Spec §8 budgets for the M4 pages at the user's library size. Headless Skia; best of 2 runs.</summary>
 [Collection("Benchmarks")]
+[Trait("Category", "Timing")]
 public sealed class LibraryPerformanceTests
 {
     private const int Movies = 120_000;

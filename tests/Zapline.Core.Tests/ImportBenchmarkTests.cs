@@ -12,6 +12,7 @@ public sealed class BenchmarksCollection;
 /// <summary>Spec §8 performance row (M2 part). Targets: 25,576-channel import &lt; 3 s; list queries &lt; 50 ms (median of 5).
 /// Not parallelized with other tests, so they don't compete for CPU and disk.</summary>
 [Collection("Benchmarks")]
+[Trait("Category", "Timing")]
 public sealed class ImportBenchmarkTests(ITestOutputHelper output)
 {
     private static async Task<(ProfileDatabase Db, TimeSpan Elapsed)> ImportFixture(TempDir dir, int channels)

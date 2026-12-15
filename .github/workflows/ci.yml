@@ -29,4 +29,13 @@ jobs:
       - name: Build
         run: dotnet build Zapline.slnx -c Release
       - name: Test
-        run: dotnet test Zapline.slnx -c Release --no-build
+        run: dotnet test Zapline.slnx -c Release --no-build --filter "Category!=Timing"
+      # The wall-clock budgets ([Trait("Category", "Timing")]: the performance and benchmark tests) run on their own, one project
+      # and one test collection at a time, so the rest of the suite doesn't compete with them for the runner's few cores.
+      - name: Timing tests
+        shell: bash
+        run: |
+          for project in Core Player App; do
+            dotnet test "tests/Zapline.$project.Tests" -c Release --no-build --filter "Category=Timing" \
+              -- xUnit.ParallelizeTestCollections=false
+          done
