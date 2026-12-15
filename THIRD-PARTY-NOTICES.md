@@ -23,8 +23,12 @@ start, Zapline downloads them from their upstream publishers and checks them aga
 [`libmpv.lock.json`](https://github.com/chrispatsatzis/zapline/blob/main/lib/libmpv.lock.json). The README explains why
 libmpv isn't redistributed.
 
-On macOS, Zapline uses the libmpv that Homebrew installs (`brew install mpv`).
-The macOS package doesn't contain libmpv either.
+The macOS package doesn't contain libmpv either. On Apple silicon, after you choose Download on first start, Zapline
+downloads a libmpv built from source by this repository's
+[macOS libmpv workflow](https://github.com/chrispatsatzis/zapline/blob/main/.github/workflows/macos-libmpv.yml) and checks it
+against the SHA-256 hash in `libmpv.lock.json`. Each of those releases carries the corresponding source and the license
+notices; FFmpeg in that build is GPLv3-or-later. On an Intel Mac and in a source build, Zapline uses the libmpv that
+Homebrew installs (`brew install mpv`).
 
 ## MIT notice
 
