@@ -8,7 +8,8 @@ public sealed record PlayRequest(
     string Title,
     string? UserAgent = null,
     string? Referrer = null,
-    double? StartSeconds = null);
+    double? StartSeconds = null,
+    string? CastUrl = null);
 
 public enum PlayerState
 {

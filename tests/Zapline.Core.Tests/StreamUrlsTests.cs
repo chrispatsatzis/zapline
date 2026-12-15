@@ -17,6 +17,7 @@ public sealed class StreamUrlsTests
         var request = StreamUrls.ForChannel(profile, new ProfileSecrets(null, "u@x", "p/1"), Info("123"));
 
         Assert.Equal(expected, request.Url);
+        Assert.Equal(format == LiveFormat.Ts ? "http://h:8080/live/u%40x/p%2F1/123.m3u8" : null, request.CastUrl);
         Assert.Equal("UA/1", request.UserAgent);
     }
 

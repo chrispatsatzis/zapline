@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:views="using:Zapline.App.Views"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Zapline.App.ViewModels"
              x:Class="Zapline.App.Views.VodChrome"
@@ -109,6 +110,7 @@
           </Button>
           <Slider Classes="volume" Width="96" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
                   Value="{Binding Player.Volume, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
+          <views:CastButton x:Name="CastMenu" DataContext="{Binding Player}" />
           <Button Classes="chrome-icon" ToolTip.Tip="Fullscreen (F)" Command="{Binding Player.ToggleFullscreenCommand}" AutomationProperties.Name="Toggle fullscreen">
             <Panel>
               <TextBlock Classes="icon" Text="{StaticResource IconFullScreen}" IsVisible="{Binding !Player.IsFullscreen}" />

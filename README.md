@@ -48,6 +48,12 @@ Pick a channel to see it play beside the list, then go fullscreen when you find 
 
 **Usage.** Zapline is a player. It includes no channels, playlists, or subscriptions. Use it with streams you’re authorized to watch. The screenshots use a demo playlist.
 
+### Cast to your TV
+
+Start playing a channel, movie, or episode. Choose **Cast** in the player controls and pick a Chromecast or Google Cast-enabled TV on the same network. If Windows Firewall prompts you, allow Zapline on private networks. Keep the PC awake while you watch. To switch back, open the Cast menu and choose **Play on PC**.
+
+Your TV needs to support the stream's codecs. Zapline can cast compatible HLS, MP4, and WebM streams. For Xtream live channels, your provider needs to offer HLS.
+
 ### Why isn't libmpv included?
 
 Zapline downloads libmpv and the Vulkan loader from their upstream publishers on first start. See the [third-party notices](THIRD-PARTY-NOTICES.md) for their sources and licenses.

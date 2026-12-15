@@ -834,7 +834,7 @@ public sealed partial class LiveViewModel : ObservableObject, IDisposable
         Player.ApplyFilmMode(false);
         Forget(ApplyRememberedAspectAsync(info.Key));
         Forget(ApplyRememberedFilmModeAsync(info.Key));
-        Player.Play(new PlayRequest(target.Url, StreamKind.Live, info.Name, target.UserAgent, target.Referrer),
+        Player.Play(new PlayRequest(target.Url, StreamKind.Live, info.Name, target.UserAgent, target.Referrer, CastUrl: target.CastUrl),
             new NowPlaying(info.Key, info.Number, info.Name, filledLogo, DetailCategoryName));
         _historyCts?.Cancel();
         _historyPendingKey = info.Key;

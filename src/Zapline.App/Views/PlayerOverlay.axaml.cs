@@ -22,6 +22,8 @@ public sealed partial class PlayerOverlay : UserControl
         InitializeComponent();
         _hide.Tick += (_, _) =>
         {
+            if (CastMenu.IsFlyoutOpen)
+                return;
             _hide.Stop();
             ShowChrome(_pointerOver && !_fullscreen);
         };
@@ -33,7 +35,7 @@ public sealed partial class PlayerOverlay : UserControl
         PointerExited += (_, _) =>
         {
             _pointerOver = false;
-            if (!_fullscreen)
+            if (!_fullscreen && !CastMenu.IsFlyoutOpen)
             {
                 ShowChrome(false);
             }

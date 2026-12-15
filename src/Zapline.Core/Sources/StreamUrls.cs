@@ -3,7 +3,7 @@ using Zapline.Core.Models;
 namespace Zapline.Core.Sources;
 
 /// <summary>A resolved, playable URL with its headers. The App maps it to Zapline.Player's PlayRequest.</summary>
-public sealed record StreamTarget(string Url, string? UserAgent, string? Referrer)
+public sealed record StreamTarget(string Url, string? UserAgent, string? Referrer, string? CastUrl = null)
 {
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
@@ -29,7 +29,8 @@ public static class StreamUrls
         }
 
         var ext = profile.LiveFormat == LiveFormat.M3u8 ? "m3u8" : "ts";
-        return new StreamTarget(Xtream(profile, secrets, "live", channel.Stream, ext), ua, channel.Referrer);
+        return new StreamTarget(Xtream(profile, secrets, "live", channel.Stream, ext), ua, channel.Referrer,
+            ext == "ts" ? Xtream(profile, secrets, "live", channel.Stream, "m3u8") : null);
     }
 
     public static StreamTarget ForMovie(Profile profile, ProfileSecrets secrets, MoviePlayInfo movie)

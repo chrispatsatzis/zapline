@@ -58,6 +58,17 @@ public sealed partial class PlayerViewModel : ObservableObject
     public PlayerViewModel(IPlayer player, MpvClient? mpv, IAudioSettings? audio = null, TimeProvider? time = null)
     {
         _player = player;
+        if (Cast is { } cast)
+        {
+            cast.OutputChanged += OnCastOutputChanged;
+            cast.AudioChanged += (volume, muted) =>
+            {
+                _restoring = true;
+                Volume = volume;
+                IsMuted = muted;
+                _restoring = false;
+            };
+        }
         _audio = audio;
         _time = time ?? TimeProvider.System;
         Mpv = mpv;
@@ -404,6 +415,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     public void Play(PlayRequest request, NowPlaying now)
     {
         _message = null;
+        if (CanShowCast && IsOnPc)
+            CastMessage = null;
         Now = now;
         HasStream = true;
         IsVodActive = request.Kind == StreamKind.Vod;
@@ -490,11 +503,18 @@ public sealed partial class PlayerViewModel : ObservableObject
             PlayerState.Ended => "Ended",
             _ => "",
         };
-        IsPictureHidden = _videoFailed || _message is not null
+        IsPictureHidden = HasCastDevice || _videoFailed || _message is not null
             || status.State is not (PlayerState.Playing or PlayerState.Paused or PlayerState.Buffering or PlayerState.Ended);
         OverlayDetail = _videoFailed ? VideoUnavailableDetail : null;
         ShowOpenLogs = _videoFailed;
-        if (_videoFailed)
+        if (HasCastDevice)
+        {
+            ShowRetry = false;
+            ShowOpenLogs = false;
+            OverlayDetail = null;
+            OverlayText = CastMessage;
+        }
+        else if (_videoFailed)
         {
             ShowRetry = false;
             OverlayText = VideoUnavailableMessage;

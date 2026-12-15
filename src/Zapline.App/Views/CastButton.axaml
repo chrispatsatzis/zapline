@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:cast="using:Zapline.App.Services.Casting"
+             xmlns:vm="using:Zapline.App.ViewModels"
+             x:Class="Zapline.App.Views.CastButton"
+             x:DataType="vm:PlayerViewModel"
+             IsVisible="{Binding CanShowCast}">
+  <Button x:Name="MenuButton" Classes="ghost" Content="Cast" Height="32" Padding="8,0" ToolTip.Tip="Cast to TV" AutomationProperties.Name="Cast to TV">
+    <Button.Flyout>
+      <Flyout Opened="OnOpened" Closed="OnClosed">
+        <StackPanel MinWidth="220" MaxWidth="300" Spacing="8">
+          <TextBlock Text="{Binding CastMessage}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding CastDevices}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="cast:CastDevice">
+                <Button Content="{Binding Name}" HorizontalAlignment="Stretch" Margin="0,0,0,4"
+                        Command="{Binding $parent[ItemsControl].((vm:PlayerViewModel)DataContext).ConnectCastCommand}"
+                        CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Scan again" IsVisible="{Binding IsOnPc}" Command="{Binding FindCastDevicesCommand}" />
+          <Button Content="Play on PC" IsVisible="{Binding HasCastDevice}" Command="{Binding ReturnFromCastCommand}" />
+        </StackPanel>
+      </Flyout>
+    </Button.Flyout>
+  </Button>
+</UserControl>

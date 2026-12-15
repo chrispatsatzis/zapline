@@ -16,6 +16,10 @@ runtime and NuGet packages used to build it.
 | MicroCom.Runtime | 0.11.7 | MIT, see below |
 | Tmds.DBus.Protocol | 0.94.1 | MIT, see below |
 | Velopack | 1.2.161 | MIT, see below, and [Velopack notices](licenses/Velopack-NOTICES.md) |
+| ASP.NET Core runtime (local Cast relay) | 10.0.x | [MIT](licenses/aspnetcore-LICENSE.txt) and [ASP.NET Core notices](licenses/aspnetcore-NOTICES.txt) |
+| Google.Protobuf | 3.32.0 | [BSD 3-Clause](licenses/Google.Protobuf-LICENSE.txt) |
+| Zeroconf | 3.7.16 | [MIT](licenses/Zeroconf-LICENSE.txt) |
+| System.Reactive | 5.0.0 | [MIT](licenses/System.Reactive-LICENSE.txt) |
 
 libmpv and the Vulkan loader are not part of Zapline's packages or releases. On first start, after you choose Download, Zapline
 downloads them from their upstream publishers and checks them against the URLs, versions and SHA-256 hashes in
