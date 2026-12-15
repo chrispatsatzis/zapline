@@ -15,10 +15,12 @@ on:
     branches: [main]
     paths:
       - 'scripts/macos/build-libmpv.sh'
+      - 'scripts/macos/package-libmpv-sources.py'
       - '.github/workflows/macos-libmpv.yml'
   pull_request:
     paths:
       - 'scripts/macos/build-libmpv.sh'
+      - 'scripts/macos/package-libmpv-sources.py'
       - '.github/workflows/macos-libmpv.yml'
 
 permissions:
@@ -55,11 +57,7 @@ jobs:
             echo "::error::The zip holds more than top-level dylibs"; exit 1
           fi
           (cd dist && shasum -a 256 libmpv-macos-arm64.zip > libmpv-macos-arm64.zip.sha256)
-          {
-            echo "# Built from https://github.com/iina/deps-buildscripts/tree/$(git -C "$WORK" rev-parse HEAD)"
-            echo "# by https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID; every upstream source and its SHA-256:"
-            cat "$WORK/versions.env"
-          } > dist/libmpv-macos-arm64-sources.txt
+          python3 scripts/macos/package-libmpv-sources.py "$WORK" "$GITHUB_WORKSPACE" dist
           source "$WORK/versions.env"
           {
             echo "| | |"
@@ -103,12 +101,13 @@ jobs:
           printf '%s\n' \
             "libmpv and its dependencies for Zapline on Apple silicon, built from source by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID." \
             "" \
-            "libmpv-macos-arm64-sources.txt names the deps-buildscripts commit and every upstream source with its SHA-256. FFmpeg is built with --enable-gpl --enable-version3." \
+            "Corresponding source: libmpv-macos-arm64-sources.tar.gz, with build-script links and exact source revisions in libmpv-macos-arm64-sources.txt. License texts and notices: libmpv-macos-arm64-notices.zip. FFmpeg is built with --enable-gpl --enable-version3." \
             "" \
             "libmpv-macos-arm64.zip SHA-256: \`$sha\`" > notes.md
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "libmpv for macOS ($tag)" --notes-file notes.md \
-            dist/libmpv-macos-arm64.zip dist/libmpv-macos-arm64.zip.sha256 dist/libmpv-macos-arm64-sources.txt
+            dist/libmpv-macos-arm64.zip dist/libmpv-macos-arm64.zip.sha256 \
+            dist/libmpv-macos-arm64-sources.txt dist/libmpv-macos-arm64-sources.tar.gz dist/libmpv-macos-arm64-notices.zip
           {
             echo "Pin it in lib/libmpv.lock.json:"
             echo '```json'
