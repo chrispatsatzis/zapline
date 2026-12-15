@@ -93,6 +93,24 @@ internal sealed class CastConnection : IDisposable
         }
     }
 
+    public async Task<(int Volume, bool Muted)> PrepareAudioAsync(int volume, bool muted, CancellationToken cancellation)
+    {
+        var id = ++_requestId;
+        var response = await RequestAsync(Receiver, ReceiverNamespace, new { type = "GET_STATUS", requestId = id }, id, cancellation);
+        var audio = response.GetProperty("status").GetProperty("volume");
+        var level = audio.GetProperty("level").GetDouble();
+        var receiverMuted = audio.GetProperty("muted").GetBoolean();
+        var target = InitialAudio(level, receiverMuted, volume, muted);
+        if (target.Muted && !receiverMuted)
+            await SetVolumeAsync(new { muted = true }, cancellation);
+        if (target.Level < level)
+            await SetVolumeAsync(new { level = target.Level }, cancellation);
+        return ((int)Math.Round(target.Level * 100), target.Muted);
+    }
+
+    internal static (double Level, bool Muted) InitialAudio(double receiverLevel, bool receiverMuted, int volume, bool muted) =>
+        (Math.Min(receiverLevel, Math.Clamp(volume, 0, 100) / 100.0), receiverMuted || muted);
+
     public async Task<CastStatus?> LoadAsync(Uri url, string contentType, string title, bool live, double start, CancellationToken cancellation)
     {
         var id = ++_requestId;

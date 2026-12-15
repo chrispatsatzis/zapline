@@ -130,10 +130,11 @@ internal sealed partial class CastRelay : IAsyncDisposable
             }
 
             var effectiveUri = upstream.RequestMessage?.RequestUri ?? destination;
-            var upstreamType = upstream.Content.Headers.ContentType?.MediaType;
-            var isHls = ContentTypeForPath(effectiveUri) == Hls
+            var upstreamType = upstream.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
+            var isHls = (destination == _source && ContentType == Hls)
+                || ContentTypeForPath(destination) == Hls || ContentTypeForPath(effectiveUri) == Hls
                 || upstreamType is Hls or "application/x-mpegurl" or "audio/mpegurl" or "audio/x-mpegurl"
-                || (Equals(destination, _source) && ContentType == Hls && upstreamType is null or "application/octet-stream" or "text/plain");
+                || path.EndsWith(".m3u8", StringComparison.Ordinal);
             response.StatusCode = (int)upstream.StatusCode;
             response.ContentType = isHls ? Hls : upstream.Content.Headers.ContentType?.ToString()
                 ?? ContentTypeForPath(effectiveUri) ?? "application/octet-stream";
@@ -202,24 +203,31 @@ internal sealed partial class CastRelay : IAsyncDisposable
             throw new InvalidDataException("Invalid HLS playlist.");
         using var lines = new StringReader(playlist);
         var rewritten = new StringBuilder(playlist.Length);
+        var nextIsPlaylist = false;
         while (lines.ReadLine() is { } line)
         {
             var value = line.Trim();
             if (value.StartsWith('#'))
             {
+                if (value.StartsWith("#EXT-X-STREAM-INF:", StringComparison.Ordinal))
+                    nextIsPlaylist = true;
+                var playlistAttribute = value.StartsWith("#EXT-X-MEDIA:", StringComparison.Ordinal)
+                    || value.StartsWith("#EXT-X-I-FRAME-STREAM-INF:", StringComparison.Ordinal)
+                    || value.StartsWith("#EXT-X-RENDITION-REPORT:", StringComparison.Ordinal);
                 // URI attributes also occur in alternate renditions, maps, low-latency parts and encryption keys.
-                line = UriAttribute().Replace(line, match => match.Groups[1].Value + '"' + Map(origin, match.Groups[2].Value) + '"');
+                line = UriAttribute().Replace(line, match => match.Groups[1].Value + '"' + Map(origin, match.Groups[2].Value, playlistAttribute) + '"');
             }
             else if (value.Length > 0)
             {
-                line = Map(origin, value);
+                line = Map(origin, value, nextIsPlaylist);
+                nextIsPlaylist = false;
             }
             rewritten.Append(line).Append('\n');
         }
         await response.WriteAsync(rewritten.ToString(), cancellation);
     }
 
-    private string Map(Uri origin, string value)
+    private string Map(Uri origin, string value, bool playlist)
     {
         if (!Uri.TryCreate(origin, value, out var address) || address.Scheme is not ("http" or "https"))
             throw new InvalidDataException("Unsupported playlist resource.");
@@ -242,6 +250,8 @@ internal sealed partial class CastRelay : IAsyncDisposable
                 _recentResources.RemoveFirst();
             }
             var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(12));
+            if (playlist)
+                id += ".m3u8";
             _resources[id] = address;
             _paths[address] = (id, _recentResources.AddLast(address));
             return $"/{_token}/{id}";

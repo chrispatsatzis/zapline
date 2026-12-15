@@ -23,6 +23,10 @@ internal sealed class CastPlayer : IPlayer
     private int _revision;
     private int _emptyStatusCount;
     private int _volumeRevision;
+    private int _muteRevision;
+    private int _volume = 100;
+    private bool _muted;
+    public event Action<int, bool>? AudioChanged;
     private long? _startupTimestamp;
 
     public CastPlayer(IPlayer local)
@@ -63,6 +67,12 @@ internal sealed class CastPlayer : IPlayer
                 cancellation.ThrowIfCancellationRequested();
             }
             _connection = connection;
+            var volumeRevision = _volumeRevision;
+            var muteRevision = _muteRevision;
+            var audio = await connection.PrepareAudioAsync(_volume, _muted, timeout.Token);
+            cancellation.ThrowIfCancellationRequested();
+            AudioChanged?.Invoke(volumeRevision == _volumeRevision ? audio.Volume : _volume,
+                muteRevision == _muteRevision ? audio.Muted : _muted);
             if (revision == _revision)
                 await SendItemAsync(item, Volatile.Read(ref _position)?.Seconds ?? item.StartSeconds ?? 0, cancellation);
         });
@@ -218,6 +228,7 @@ internal sealed class CastPlayer : IPlayer
         _poll.Stop();
         session.Cancel();
         Device = null;
+        AudioChanged?.Invoke(_volume, _muted);
         var stopped = _localStopped;
         _localStopped = false;
         var connection = _connection;
@@ -335,6 +346,7 @@ internal sealed class CastPlayer : IPlayer
     public void Retry() { if (_session is null) _local.Retry(); }
     public void SetVolume(int volume)
     {
+        _volume = volume;
         _local.SetVolume(volume);
         if (_session is { } session)
         {
@@ -349,6 +361,8 @@ internal sealed class CastPlayer : IPlayer
 
     public void SetMute(bool muted)
     {
+        _muteRevision++;
+        _muted = muted;
         _local.SetMute(muted);
         if (_session is { } session)
         {

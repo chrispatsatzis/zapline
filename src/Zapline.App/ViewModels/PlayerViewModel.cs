@@ -59,7 +59,16 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         _player = player;
         if (Cast is { } cast)
+        {
             cast.OutputChanged += OnCastOutputChanged;
+            cast.AudioChanged += (volume, muted) =>
+            {
+                _restoring = true;
+                Volume = volume;
+                IsMuted = muted;
+                _restoring = false;
+            };
+        }
         _audio = audio;
         _time = time ?? TimeProvider.System;
         Mpv = mpv;
