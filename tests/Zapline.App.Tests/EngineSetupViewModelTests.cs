@@ -144,6 +144,22 @@ public sealed class EngineSetupViewModelTests
     }
 
     [AvaloniaFact]
+    public void MacOS_ExplainsZaplinesOwnBuild_AndMacOSsLoadFailure()
+    {
+        var vm = new EngineSetupViewModel(EngineSetupMode.Missing, (_, _) => Task.CompletedTask, () => { }, macOS: true);
+
+        Assert.Equal(EngineSetupViewModel.MissingHeading, vm.Heading);
+        Assert.Equal(EngineSetupViewModel.MacMissingText, vm.Body);
+        Assert.Contains("IINA", vm.Body, StringComparison.Ordinal);
+        Assert.Contains("SHA-256", vm.Body, StringComparison.Ordinal);
+
+        vm.ShowCannotLoad();
+        Assert.Equal(EngineSetupViewModel.CannotLoadHeading, vm.Heading);
+        Assert.Equal(EngineSetupViewModel.MacCannotLoadText, vm.Body);
+        Assert.StartsWith("macOS", vm.Body, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
     public async Task LateProgress_AfterTheInstall_ChangesNothing()
     {
         IProgress<EngineProgress>? kept = null;

@@ -198,7 +198,7 @@ public sealed record SyncResult(
         SyncErrorKind.Timeout => "The provider took too long to answer.",
         SyncErrorKind.InvalidFormat => "That doesn't look like a playlist.",
         SyncErrorKind.Cancelled => "Sync was cancelled.",
-        SyncErrorKind.CredentialsNeeded => "Saved credentials can't be read on this PC. Enter them again.",
+        SyncErrorKind.CredentialsNeeded => $"Saved credentials can't be read on this {(OperatingSystem.IsMacOS() ? "Mac" : "PC")}. Enter them again.",
         SyncErrorKind.SettingsReadOnly => "Settings were written by a newer Zapline, so new credentials can't be saved. Update Zapline to sync this source.",
         SyncErrorKind.StorageFailed => "Couldn't save the channel list. Check that Zapline can write to its data folder, then try again.",
         _ => "Sync failed.",

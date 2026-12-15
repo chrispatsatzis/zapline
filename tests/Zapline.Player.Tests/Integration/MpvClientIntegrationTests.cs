@@ -159,7 +159,7 @@ public sealed class MpvClientIntegrationTests
     }
 
     [Fact]
-    public void Libmpv_is_present_when_running_in_Windows_CI()
+    public void Libmpv_is_present_when_running_in_CI()
     {
         Assert.False(MpvTestEnv.RequiredButMissing, MpvTestEnv.MissingMessage);
     }

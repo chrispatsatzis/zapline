@@ -43,21 +43,36 @@ public sealed partial class EngineSetupViewModel : ObservableObject
         "Windows couldn't load Zapline's playback engine. A file may be damaged, or security software may have blocked it. "
         + "Download it again, or open the logs for the details.";
 
+    /// <summary>D3 on macOS: Zapline's own build, published by .github/workflows/macos-libmpv.yml.</summary>
+    public const string MacMissingText =
+        "Zapline plays video with libmpv, which isn't part of Zapline's download. Zapline gets it once (about 25 MB) from Zapline's "
+        + "releases on GitHub, where it's built from source with IINA's build scripts, and checks it against a pinned SHA-256 "
+        + "checksum before using it.";
+
+    /// <summary>D4 on macOS.</summary>
+    public const string MacCannotLoadText =
+        "macOS couldn't load Zapline's playback engine. A file may be damaged, or security software may have blocked it. "
+        + "Download it again, or open the logs for the details.";
+
     public const string StillCannotLoad = "It still couldn't start after the download. The logs have the details.";
 
     public const string UnexpectedError = "Zapline couldn't set up its playback engine. Try again; the logs have the details.";
 
     private readonly Func<IProgress<EngineProgress>, CancellationToken, Task> _install;
     private readonly Action _openLogs;
+    private readonly bool _macOS;
     private EngineSetupState _restState;
     private CancellationTokenSource? _cts;
 
     /// <param name="install">Runs the install on the thread pool (App: <c>EngineInstaller.InstallAsync</c> into the engine folder).</param>
     /// <param name="openLogs">Opens the logs folder (App: <see cref="Launcher.OpenFolder"/>).</param>
-    public EngineSetupViewModel(EngineSetupMode mode, Func<IProgress<EngineProgress>, CancellationToken, Task> install, Action openLogs)
+    /// <param name="macOS">macOS's explanations instead of Windows'.</param>
+    public EngineSetupViewModel(EngineSetupMode mode, Func<IProgress<EngineProgress>, CancellationToken, Task> install, Action openLogs,
+        bool macOS = false)
     {
         _install = install;
         _openLogs = openLogs;
+        _macOS = macOS;
         _restState = mode == EngineSetupMode.CannotLoad ? EngineSetupState.CannotLoad : EngineSetupState.Ready;
         State = _restState;
     }
@@ -85,7 +100,13 @@ public sealed partial class EngineSetupViewModel : ObservableObject
 
     public string Heading => _restState == EngineSetupState.CannotLoad ? CannotLoadHeading : MissingHeading;
 
-    public string Body => _restState == EngineSetupState.CannotLoad ? CannotLoadText : MissingText;
+    public string Body => (_restState == EngineSetupState.CannotLoad, _macOS) switch
+    {
+        (true, false) => CannotLoadText,
+        (true, true) => MacCannotLoadText,
+        (false, false) => MissingText,
+        (false, true) => MacMissingText,
+    };
 
     public string DownloadLabel => State switch
     {

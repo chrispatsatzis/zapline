@@ -36,10 +36,11 @@
   </Window.Styles>
 
   <Grid x:Name="Root" RowDefinitions="40,*" ColumnDefinitions="Auto,*">
-    <!-- Title bar: drag region (caption buttons are drawn by the system on the right). -->
+    <!-- Title bar: drag region (caption buttons are drawn by the system on the right). On macOS the traffic lights sit on the
+         left, centred in the top 28 (the system title bar height), so the content moves past them and centres on that line. -->
     <Border x:Name="TitleBar" Grid.Row="0" Grid.ColumnSpan="2"
             PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,0,148,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="{OnPlatform '16,0,148,0', macOS='80,0,12,12'}">
         <Image Source="avares://Zapline/Assets/Zapline.png" Width="20" Height="20" VerticalAlignment="Center" />
         <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="10,0,10,0" VerticalAlignment="Center">
           <TextBlock Text="Zapline" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" />
@@ -140,9 +141,9 @@
                        Tag="{StaticResource IconFavorites}" Content="Favorites" AutomationProperties.Name="Favorites" />
           <!-- An action, not a page: no group, so opening it leaves the page's own item checked; lit while the overlay is open. -->
           <RadioButton x:Name="SearchNav" Classes="nav" IsChecked="{Binding IsSearchOpen, Mode=OneWay}" Command="{Binding OpenSearchCommand}"
-                       Tag="{StaticResource IconSearch}" Content="Search" ToolTip.Tip="Search (Ctrl+F)" AutomationProperties.Name="Search" />
+                       Tag="{StaticResource IconSearch}" Content="Search" ToolTip.Tip="{OnPlatform 'Search (Ctrl+F)', macOS='Search (⌘F)'}" AutomationProperties.Name="Search" />
           <RadioButton x:Name="SettingsNav" Classes="nav" GroupName="nav" IsChecked="{Binding IsSettingsPage, Mode=OneWay}" Command="{Binding ShowSettingsCommand}"
-                       Tag="{StaticResource IconSettings}" Content="Settings" ToolTip.Tip="Settings (Ctrl+7)" AutomationProperties.Name="Settings" />
+                       Tag="{StaticResource IconSettings}" Content="Settings" ToolTip.Tip="{OnPlatform 'Settings (Ctrl+7)', macOS='Settings (⌘7)'}" AutomationProperties.Name="Settings" />
         </StackPanel>
         </ScrollViewer>
       </DockPanel>
@@ -164,7 +165,7 @@
             PointerWheelChanged="OnVideoWheel">
         <Grid.ContextMenu>
           <ContextMenu>
-            <MenuItem x:Name="StatsMenuItem" Header="Stats for nerds" InputGesture="Ctrl+Shift+S" Command="{Binding Player.Stats.ToggleCommand}">
+            <MenuItem x:Name="StatsMenuItem" Header="Stats for nerds" InputGesture="{OnPlatform 'Ctrl+Shift+S', macOS='Meta+Shift+S'}" Command="{Binding Player.Stats.ToggleCommand}">
               <MenuItem.Icon>
                 <TextBlock Classes="icon" Text="{StaticResource IconCheck}" IsVisible="{Binding Player.Stats.IsVisible}" />
               </MenuItem.Icon>

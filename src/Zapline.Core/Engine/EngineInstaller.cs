@@ -36,8 +36,9 @@ public sealed class EngineInstallException(EngineFailure failure, string message
 /// <summary>
 /// Installs the pinned playback engine into an engine folder (spec §9). For each pin that isn't installed: download into a
 /// staging folder inside the engine folder (hashing while it streams), check the archive's SHA-256, extract the one entry, check
-/// the DLL's SHA-256, move the DLL into place, write the stamp last. A failure or cancel leaves that pin uninstalled and is simply
-/// retried by calling again. Runs on the thread pool; nothing here touches the UI.
+/// the DLL's SHA-256, move the DLL into place, write the stamp last. A whole-archive pin (macOS) extracts every dylib instead and
+/// replaces the folder's dylibs with them. A failure or cancel leaves that pin uninstalled and is simply retried by calling again.
+/// Runs on the thread pool; nothing here touches the UI.
 /// </summary>
 public sealed class EngineInstaller(HttpClient http, TimeProvider time)
 {
@@ -47,7 +48,11 @@ public sealed class EngineInstaller(HttpClient http, TimeProvider time)
     private const long ReportEvery = 256 * 1024;
     private const string StagingPrefix = ".staging-";
 
-    public async Task InstallAsync(string engineDirectory, EngineLock pins, IProgress<EngineProgress>? progress, CancellationToken ct)
+    public Task InstallAsync(string engineDirectory, EngineLock pins, IProgress<EngineProgress>? progress, CancellationToken ct) =>
+        InstallAsync(engineDirectory, pins.Pins, progress, ct);
+
+    public async Task InstallAsync(string engineDirectory, IReadOnlyList<EnginePin> pins, IProgress<EngineProgress>? progress,
+        CancellationToken ct)
     {
         string staging;
         try
@@ -63,7 +68,7 @@ public sealed class EngineInstaller(HttpClient http, TimeProvider time)
 
         try
         {
-            foreach (var pin in pins.Pins)
+            foreach (var pin in pins)
             {
                 if (EngineState.IsInstalled(engineDirectory, pin))
                 {
@@ -74,15 +79,33 @@ public sealed class EngineInstaller(HttpClient http, TimeProvider time)
                 await DownloadAsync(pin, archive, progress, ct).ConfigureAwait(false);
 
                 progress?.Report(new EngineProgress(pin, EngineStage.Extracting, 0, null));
-                var dll = Path.Combine(staging, pin.DllName);
-                await Task.Run(() => ExtractEntry(pin, archive, dll, ct), ct).ConfigureAwait(false);
+                var files = Path.Combine(staging, "files");
+                var dll = pin.WholeArchive ? Path.Combine(files, pin.Entry) : Path.Combine(staging, pin.DllName);
+                await Task.Run(() =>
+                {
+                    if (pin.WholeArchive)
+                    {
+                        ExtractAll(pin, archive, files, ct);
+                    }
+                    else
+                    {
+                        ExtractEntry(pin, archive, dll, ct);
+                    }
+                }, ct).ConfigureAwait(false);
                 if (pin.DllSha256 is { } expected && !string.Equals(await HashFileAsync(dll, ct).ConfigureAwait(false), expected, StringComparison.Ordinal))
                 {
                     throw Checksum();
                 }
 
                 progress?.Report(new EngineProgress(pin, EngineStage.Installing, 0, null));
-                Install(engineDirectory, dll, pin);
+                if (pin.WholeArchive)
+                {
+                    InstallAll(engineDirectory, files, pin);
+                }
+                else
+                {
+                    Install(engineDirectory, dll, pin);
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !ct.IsCancellationRequested)
@@ -118,6 +141,40 @@ public sealed class EngineInstaller(HttpClient http, TimeProvider time)
         }
         catch (Exception ex) when (ex is SharpCompressException or InvalidDataException or KeyNotFoundException
             or NotSupportedException or IndexOutOfRangeException or ArgumentException)
+        {
+            throw new EngineInstallException(EngineFailure.Archive, "A downloaded archive couldn't be read, so Zapline didn't use it. Try again.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Extracts every entry of a verified whole-archive zip into <paramref name="target"/>. Each must be a dylib at the top of the
+    /// archive (macos-libmpv.yml packs nothing else), and <see cref="EnginePin.Entry"/> must be among them.
+    /// </summary>
+    internal static void ExtractAll(EnginePin pin, string archivePath, string target, CancellationToken ct)
+    {
+        try
+        {
+            Directory.CreateDirectory(target);
+            using var zip = ZipFile.OpenRead(archivePath);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // macOS's file system ignores case by default
+            foreach (var entry in zip.Entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (entry.FullName != entry.Name || entry.Name.StartsWith('.') || !entry.Name.EndsWith(".dylib", StringComparison.Ordinal)
+                    || !names.Add(entry.Name))
+                {
+                    throw new InvalidDataException("Unexpected entry in the engine archive: " + entry.FullName);
+                }
+
+                entry.ExtractToFile(Path.Combine(target, entry.Name));
+            }
+
+            if (!File.Exists(Path.Combine(target, pin.Entry)))
+            {
+                throw new KeyNotFoundException(pin.Entry);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException or NotSupportedException or ArgumentException)
         {
             throw new EngineInstallException(EngineFailure.Archive, "A downloaded archive couldn't be read, so Zapline didn't use it. Try again.", ex);
         }
@@ -243,6 +300,32 @@ public sealed class EngineInstaller(HttpClient http, TimeProvider time)
         var stamp = Path.Combine(engineDirectory, pin.StampName);
         File.Delete(stamp); // from here until the last line the pin reads as "not installed"
         File.Move(stagedDll, Path.Combine(engineDirectory, pin.DllName), overwrite: true);
+        WriteStamp(stamp, pin);
+    }
+
+    /// <summary>
+    /// A whole-archive pin replaces every dylib in the engine folder (a newer build may name its libraries differently), so the
+    /// folder must be its own: macOS's <c>{dataRoot}/engine</c>.
+    /// </summary>
+    private static void InstallAll(string engineDirectory, string stagedFiles, EnginePin pin)
+    {
+        var stamp = Path.Combine(engineDirectory, pin.StampName);
+        File.Delete(stamp); // from here until the last line the pin reads as "not installed"
+        foreach (var old in Directory.EnumerateFiles(engineDirectory, "*.dylib"))
+        {
+            File.Delete(old);
+        }
+
+        foreach (var file in Directory.EnumerateFiles(stagedFiles))
+        {
+            File.Move(file, Path.Combine(engineDirectory, Path.GetFileName(file)));
+        }
+
+        WriteStamp(stamp, pin);
+    }
+
+    private static void WriteStamp(string stamp, EnginePin pin)
+    {
         var temporary = stamp + ".tmp";
         File.WriteAllText(temporary, pin.Sha256);
         File.Move(temporary, stamp, overwrite: true);

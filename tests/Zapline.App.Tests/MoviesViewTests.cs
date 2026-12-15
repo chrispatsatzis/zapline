@@ -101,9 +101,7 @@ public sealed class MoviesViewTests
         var (window, page, _) = await OpenWithRowFocused(lib, 2);
 
         window.KeyPressQwerty(PhysicalKey.S, RawInputModifiers.None);
-        await TestCatalog.SettleAsync();
-
-        Assert.True(page.Detail!.IsFavorite);
+        await TestCatalog.Until(() => page.Detail?.IsFavorite == true); // set once the favorite is saved
         window.Close();
     }
 
@@ -114,11 +112,15 @@ public sealed class MoviesViewTests
         using var lib = await TestLibrary.CreateAsync();
         var (window, page, list) = await OpenWithRowFocused(lib, 2);
 
+        var before = page.Detail;
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
         await TestCatalog.Until(() => lib.Shell.Player.IsVodView);
         Dispatcher.UIThread.RunJobs();
         window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         await TestCatalog.Until(() => !lib.Shell.Player.IsVodView);
+        // Closing saves, then refreshes the list, which reselects the row and builds a new Detail: an S pressed before
+        // that would toggle the old one, and the new one shows the row as it was read.
+        await TestCatalog.Until(() => page.Detail is { } d && d != before);
         await TestCatalog.Until(() => !page.IsListLoading);
         await TestCatalog.SettleAsync();
         Dispatcher.UIThread.RunJobs();
@@ -128,8 +130,7 @@ public sealed class MoviesViewTests
 
         // And the keys work again without a click: S toggles the favorite of the selected movie.
         window.KeyPressQwerty(PhysicalKey.S, RawInputModifiers.None);
-        await TestCatalog.SettleAsync();
-        Assert.True(page.Detail!.IsFavorite);
+        await TestCatalog.Until(() => page.Detail?.IsFavorite == true); // set once the favorite is saved
         window.Close();
     }
 

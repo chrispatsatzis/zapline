@@ -42,7 +42,7 @@ public sealed partial class App : Application
     /// <summary>The main window, its services and their shutdown order (unchanged from M4; moved here from the method above).</summary>
     private static MainWindow CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop, AppPaths paths, PlayerService player)
     {
-        var store = ProfileStore.Load(paths, new DpapiSecretProtector());
+        var store = ProfileStore.Load(paths, SecretProtectors.ForCurrentPlatform());
         var http = CreateHttpClient();
         var logos = LogoCache.Shared = new LogoCache(http, paths.ImageCache);
         ImageCaches.Create(http, paths);
@@ -149,8 +149,13 @@ public sealed partial class App : Application
 
     private static PlayerStart StartPlayer()
     {
-        return OperatingSystem.IsWindows()
-            ? StartWindowsPlayer()
+        if (OperatingSystem.IsWindows())
+        {
+            return StartWindowsPlayer();
+        }
+
+        return OperatingSystem.IsMacOS()
+            ? StartMacPlayer()
             : new PlayerStart(null, new PlayerService(PlayerOptions()), null);
     }
 

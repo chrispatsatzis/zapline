@@ -7,3 +7,4 @@ TestResults/
 lib/win-x64/
 .superpowers/
 .impeccable/hook.cache.json
+.DS_Store

@@ -238,4 +238,47 @@ public sealed class EngineInstallerTests
             return base.ReadAsync(buffer[..Math.Min(buffer.Length, 64)], ct);
         }
     }
+
+    [Fact]
+    public async Task WholeArchive_InstallsEveryDylib_AndReplacesTheOldSet()
+    {
+        using var dir = new TempDir();
+        var engine = Location(dir).Directory;
+        Directory.CreateDirectory(engine);
+        File.WriteAllText(Path.Combine(engine, "libavcodec.61.dylib"), "an older build's library");
+        File.WriteAllText(Path.Combine(engine, "libmpv.sha256"), new string('0', 64));
+        var zip = EngineFixture.BuildZip(("libmpv.2.dylib", "mpv"), ("libavcodec.62.dylib", "avcodec"));
+        var pin = EngineFixture.MacPin(zip);
+
+        await Installer(new FakeHttpHandler(_ => FakeHttpHandler.Bytes(zip))).InstallAsync(engine, [pin], null, CancellationToken.None);
+
+        Assert.True(EngineState.IsInstalled(engine, pin));
+        Assert.Equal(["libavcodec.62.dylib", "libmpv.2.dylib", "libmpv.sha256"],
+            Directory.GetFiles(engine).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("avcodec", File.ReadAllText(Path.Combine(engine, "libavcodec.62.dylib")));
+        AssertClean(engine);
+    }
+
+    [Theory]
+    [InlineData("._libmpv.2.dylib")]   // an AppleDouble entry from ditto's resource forks
+    [InlineData("lib/libavcodec.62.dylib")]
+    [InlineData("README.txt")]
+    [InlineData("LIBMPV.2.dylib")]     // collides with libmpv.2.dylib on macOS's case-insensitive file system
+    [InlineData(null)]                 // no libmpv.2.dylib
+    public async Task WholeArchive_RefusesAnythingButDylibsAtTheTop(string? extra)
+    {
+        using var dir = new TempDir();
+        var engine = Location(dir).Directory;
+        var zip = extra is null
+            ? EngineFixture.BuildZip(("libavcodec.62.dylib", "avcodec"))
+            : EngineFixture.BuildZip(("libmpv.2.dylib", "mpv"), (extra, "x"));
+        var pin = EngineFixture.MacPin(zip);
+
+        var ex = await Assert.ThrowsAsync<EngineInstallException>(() =>
+            Installer(new FakeHttpHandler(_ => FakeHttpHandler.Bytes(zip))).InstallAsync(engine, [pin], null, CancellationToken.None));
+
+        Assert.Equal(EngineFailure.Archive, ex.Failure);
+        Assert.Empty(Directory.GetFiles(engine));
+        AssertClean(engine);
+    }
 }

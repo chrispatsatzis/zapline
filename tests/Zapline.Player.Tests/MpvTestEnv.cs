@@ -5,16 +5,18 @@ namespace Zapline.Player.Tests;
 
 internal static class MpvTestEnv
 {
-    public const string SkipReason = "libmpv-2.dll not available (Windows only; run scripts/fetch-libmpv.ps1)";
+    public static string SkipReason => OperatingSystem.IsWindows()
+        ? "libmpv-2.dll not available (run scripts/fetch-libmpv.ps1)"
+        : $"libmpv not available (macOS: brew install mpv). {LoadError}";
 
-    /// <summary>Why libmpv-2.dll could not be loaded (null when it loaded, or when not on Windows).</summary>
+    /// <summary>Why libmpv could not be loaded (null when it loaded).</summary>
     public static string? LoadError { get; } = TryLoad();
 
-    public static bool Available { get; } = OperatingSystem.IsWindows() && LoadError is null;
+    public static bool Available { get; } = LoadError is null;
 
-    /// <summary>True when libmpv must be present (Windows + CI=true) but is not; tests should fail, not skip.</summary>
+    /// <summary>True when libmpv must be present (Windows or macOS + CI=true) but is not; tests should fail, not skip.</summary>
     public static bool RequiredButMissing { get; } =
-        OperatingSystem.IsWindows() &&
+        (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) &&
         string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase) &&
         !Available;
 
@@ -23,6 +25,11 @@ internal static class MpvTestEnv
     {
         get
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                return $"CI=true on macOS but libmpv failed to load; run brew install mpv. Load error: {LoadError}";
+            }
+
             var dir = AppContext.BaseDirectory;
             var present = string.Join(", ", new[] { "libmpv-2.dll", "vulkan-1.dll" }
                 .Select(name => $"{name} {(File.Exists(Path.Combine(dir, name)) ? "present" : "MISSING")}"));
@@ -33,9 +40,14 @@ internal static class MpvTestEnv
 
     private static string? TryLoad()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            return MpvLibrary.TryLoad(); // libmpv.2.dylib, found the way the player finds it
+        }
+
         if (!OperatingSystem.IsWindows())
         {
-            return null;
+            return "the libmpv tests run on Windows and macOS only";
         }
 
         try

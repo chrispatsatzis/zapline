@@ -416,6 +416,13 @@ public sealed class LogoCache : IDisposable
             {
                 Volatile.Write(ref _trimming, 0);
             }
+
+            // Writes that landed while this trim ran were counted but could not start one: without this check the folder
+            // stays over its cap until the next write.
+            if (!_disposed)
+            {
+                NoteWritten(0);
+            }
         });
     }
 

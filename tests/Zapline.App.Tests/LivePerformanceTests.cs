@@ -40,6 +40,18 @@ public sealed class LivePerformanceTests
     /// <summary>Wall-clock budgets are judged on the median of this many runs, so one noisy run on a busy machine can't fail them.</summary>
     private const int Runs = 3;
 
+    /// <summary>
+    /// GitHub's macOS runners are shared VMs that run headless Avalonia about 2.5 times slower than an Apple silicon Mac
+    /// (20 PageDowns: a median of 2433 ms there, 980 ms on an M4), so there the budgets are three times as long. That still
+    /// catches a real regression; Windows CI and local runs keep the budgets as written. The preview debounce is scaled too:
+    /// a single PageDown can take longer than 300 ms there, and the row it stopped on is then previewed mid-burst.
+    /// </summary>
+    private static readonly int BudgetScale =
+        OperatingSystem.IsMacOS() && string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase) ? 3 : 1;
+
+    private static void AssertWithinBudget(long median, long budgetMs) =>
+        Assert.True(median < budgetMs * BudgetScale, $"median {median} ms, budget {budgetMs * BudgetScale} ms");
+
     private static long Median(List<long> values)
     {
         values.Sort();
@@ -82,7 +94,7 @@ public sealed class LivePerformanceTests
     private static async Task<Session> OpenAsync(TestCatalog cat, bool ownsCatalog)
     {
         var player = new FakePlayer();
-        var timings = new LiveTimings(TimeSpan.Zero, TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(300),
+        var timings = new LiveTimings(TimeSpan.Zero, TimeSpan.FromMilliseconds(300 * BudgetScale), TimeSpan.FromMilliseconds(300),
             TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5));
         var shell = new ShellViewModel(cat.Store, cat.Sync, new PlayerViewModel(player, null), TestHttp.Client(), TimeProvider.System, timings);
         var window = new MainWindow { DataContext = shell, Width = 1360, Height = 820 };
@@ -113,7 +125,7 @@ public sealed class LivePerformanceTests
             return Task.FromResult(s.OpenMs);
         });
 
-        Assert.True(median < 2000, $"median {median} ms");
+        AssertWithinBudget(median, 2000);
     }
 
     [AvaloniaFact]
@@ -134,7 +146,7 @@ public sealed class LivePerformanceTests
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 750, $"median {median} ms");
+        AssertWithinBudget(median, 750);
     }
 
     [AvaloniaFact]
@@ -153,7 +165,7 @@ public sealed class LivePerformanceTests
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 500, $"median {median} ms");
+        AssertWithinBudget(median, 500);
     }
 
     [AvaloniaFact]
@@ -174,7 +186,7 @@ public sealed class LivePerformanceTests
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 300, $"median {median} ms");
+        AssertWithinBudget(median, 300);
     }
 
     [AvaloniaFact]
@@ -204,11 +216,11 @@ public sealed class LivePerformanceTests
             Log($"20x PageDown: {sw.ElapsedMilliseconds} ms, selected row {s.Live.SelectedChannel?.Index}, realized {Realized(s.List)}");
             Assert.True(s.Live.SelectedChannel?.Index > 100, $"selected {s.Live.SelectedChannel?.Index}");
             Assert.InRange(Realized(s.List), 1, MaxRealized);
-            Assert.Single(s.Player.Loads); // the 300 ms preview debounce: only where the burst stopped loads
+            Assert.Single(s.Player.Loads); // the preview debounce: only where the burst stopped loads
             return sw.ElapsedMilliseconds;
         });
 
-        Assert.True(median < 2000, $"median {median} ms");
+        AssertWithinBudget(median, 2000);
     }
 
     [AvaloniaFact]

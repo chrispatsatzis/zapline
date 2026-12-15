@@ -3,6 +3,7 @@
              xmlns:vm="using:Zapline.App.ViewModels"
              xmlns:views="using:Zapline.App.Views"
              x:Class="Zapline.App.App"
+             Name="Zapline"
              RequestedThemeVariant="Dark">
   <Application.DataTemplates>
     <DataTemplate DataType="vm:LiveViewModel"><views:LiveView /></DataTemplate>

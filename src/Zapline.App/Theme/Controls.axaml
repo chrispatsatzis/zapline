@@ -67,6 +67,9 @@
   <Style Selector="ListBox.rows ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource SelectionBrush}" /></Style>
   <Style Selector="ListBox.rows ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource SelectionHoverBrush}" /></Style>
   <Style Selector="ListBox.rows ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /><Setter Property="BorderThickness" Value="1" /></Style>
+  <!-- The border grows into the row's margin, so the content stays put: the focused row neither grows 2 px taller nor moves
+       its guide strip 1 px off the time ruler. -->
+  <Style Selector="ListBox.rows ListBoxItem:focus-visible"><Setter Property="Margin" Value="5,0" /></Style>
 
   <!-- Search / filter box: icon-left, rounded, subtle stroke that turns accent on focus. -->
   <Style Selector="TextBox.search">
